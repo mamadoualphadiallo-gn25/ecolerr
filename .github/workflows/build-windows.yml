@@ -149,5 +149,5 @@ jobs:
 
           Vos données restent sur votre ordinateur (`%APPDATA%\Ecolerr`) et sont conservées lors d'une mise à jour ou d'une désinstallation.
           NOTES
-          gh release create "$TAG" release/Ecolerr-Setup.exe release/Ecolerr-Portable.exe release/SHA256SUMS.txt \
+          gh release create "$TAG" release/dist/Ecolerr-Setup.exe release/dist/Ecolerr-Portable.exe release/dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Ecolerr $TAG" --notes-file notes.md
