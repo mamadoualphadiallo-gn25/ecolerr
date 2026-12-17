@@ -26,6 +26,39 @@
     }
   }
 
+  /** Lit une image choisie par l'utilisateur et la réduit (PNG ; JPEG si le PNG reste trop lourd). */
+  function readImage(file, maxDim) {
+    return new Promise((resolve, reject) => {
+      if (!file) return reject(new Error('Aucun fichier.'));
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return reject(new Error('Format non pris en charge : choisissez une image PNG, JPEG ou WebP.'));
+      if (file.size > 15 * 1024 * 1024) return reject(new Error('Image trop volumineuse (15 Mo maximum).'));
+      const fr = new FileReader();
+      fr.onerror = () => reject(new Error('Lecture du fichier impossible.'));
+      fr.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Image illisible.'));
+        img.onload = () => {
+          const k = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * k));
+          c.height = Math.max(1, Math.round(img.height * k));
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          let url = c.toDataURL('image/png');
+          if (url.length > 1200000) {
+            ctx.globalCompositeOperation = 'destination-over';
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, c.width, c.height);
+            url = c.toDataURL('image/jpeg', 0.85);
+          }
+          resolve(url);
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
   EC.views.settings = {
     title: 'Paramètres',
 
@@ -36,6 +69,15 @@
       const field = (label, key, ph, max) => `<label class="field"><span>${label}</span><input type="text" class="in" data-set="${key}" value="${EC.esc(s[key])}" placeholder="${ph}" maxlength="${max || 120}"></label>`;
       const dec = (label, key) => `<label class="field"><span>${label}</span><input type="text" class="in" data-dec="${key}" value="${EC.esc(s.decisions[key])}" maxlength="80"></label>`;
       const theme = st.ui.theme;
+      const bl = s.bulletin;
+      const bf = (label, key, ph) => `<label class="field"><span>${label}</span><input type="text" class="in" data-bl="${key}" value="${EC.esc(bl[key])}" placeholder="${EC.esc(ph || '')}" maxlength="100"></label>`;
+      const img = (key, label, help, max) => `<div class="field"><span>${label}</span>
+        <div style="height:96px;border:1px dashed var(--border-strong);border-radius:8px;display:grid;place-items:center;background:repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0/16px 16px">
+          ${bl[key] ? `<img src="${bl[key]}" alt="${EC.esc(label)}" style="max-width:90%;max-height:88px">` : '<span class="hint">Aucune image</span>'}</div>
+        <span class="hint">${help}</span>
+        <div class="row" style="gap:6px"><button type="button" class="btn small" data-pick="${key}" data-max="${max}">${EC.icon('upload', 15)} Choisir…</button>
+          <button type="button" class="btn small danger" data-clear="${key}" ${bl[key] ? '' : 'disabled'}>Retirer</button>
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-file="${key}"></div></div>`;
 
       root.innerHTML = `
         <div class="stack" style="max-width:1100px">
@@ -44,6 +86,23 @@
             <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">
               ${field('École', 'school', 'Nom de l\'établissement')}${field('Classe', 'classe', 'Ex. 6ème année')}${field('Année scolaire', 'year', 'Ex. 2026-2027', 40)}${field('Titulaire de la classe', 'teacher', 'M. / Mme …')}
             </div>
+          </div>
+
+          <div class="card">
+            <h2>Bulletin de notes : en-tête, logo, cachet et signature</h2>
+            <p class="lead">Ces informations figurent sur les bulletins imprimés (écran « Bulletins de notes »). Le nom de l'école est celui saisi plus haut.</p>
+            <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">
+              ${bf('Pays', 'pays')}${bf('Devise nationale', 'devise')}${bf('Ministère (en-tête gauche)', 'ministere')}
+              ${bf('IRE', 'ire', 'Ex. CONAKRY')}${bf('DEP / DCE', 'dep', 'Ex. nom de la direction')}${bf('Devise de l\'école', 'slogan', 'Ex. Excellence – Rigueur – Qualité')}
+              ${bf('Ville (lieu de signature)', 'ville', 'Ex. Conakry')}${bf('Titre du signataire', 'signataire')}
+              <label class="field"><span>Couleur de l'en-tête du tableau</span><input type="color" id="blColor" value="${EC.esc(bl.couleur)}" style="height:36px;padding:2px;width:100%"></label>
+            </div>
+            <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin-top:18px">
+              ${img('logo', 'Logo de l\'école', 'Affiché en haut à droite du bulletin.', 400)}
+              ${img('cachet', 'Cachet', 'Image du cachet (fond transparent ou blanc).', 500)}
+              ${img('signature', 'Signature', 'Image de la signature du directeur.', 500)}
+            </div>
+            <p class="hint" style="margin-top:10px">Conseil : photographiez ou scannez le cachet et la signature sur papier blanc, puis choisissez le fichier ; le fond blanc devient transparent à l'impression. Vous pouvez choisir, au moment d'imprimer, de ne pas les faire apparaître.</p>
           </div>
 
           <div class="card">
@@ -82,6 +141,12 @@
               <table><thead><tr><th style="text-align:left">Mention</th><th style="width:110px">À partir de</th><th style="width:48px"></th></tr></thead>
               <tbody>${s.mentions.map((m, i) => `<tr data-m="${i}"><td class="t"><input class="in" data-men="label" value="${EC.esc(m.label)}" maxlength="40" aria-label="Nom de la mention"></td><td class="t"><input class="in" type="number" min="0" max="20" step="0.25" data-men="min" value="${m.min}" aria-label="Seuil"></td><td class="c"><button class="btn small icon danger" data-mrm ${s.mentions.length <= 1 ? 'disabled' : ''} title="Supprimer">${EC.icon('trash', 15)}</button></td></tr>`).join('')}</tbody></table>
               <div class="row" style="margin-top:10px"><button class="btn" id="addMen" ${s.mentions.length >= 12 ? 'disabled' : ''}>${EC.icon('plus')} Ajouter une mention</button></div>
+            </div>
+            <div class="card">
+              <h2>Appréciations</h2><p class="lead">Texte affiché pour chaque matière et pour la moyenne générale sur les bulletins, selon la note (seuils croissants).</p>
+              <table><thead><tr><th style="text-align:left">Appréciation</th><th style="width:110px">À partir de</th><th style="width:48px"></th></tr></thead>
+              <tbody>${s.appreciations.map((m, i) => `<tr data-a="${i}"><td class="t"><input class="in" data-apr="label" value="${EC.esc(m.label)}" maxlength="40" aria-label="Appréciation"></td><td class="t"><input class="in" type="number" min="0" max="20" step="0.25" data-apr="min" value="${m.min}" aria-label="Seuil"></td><td class="c"><button class="btn small icon danger" data-arm ${s.appreciations.length <= 1 ? 'disabled' : ''} title="Supprimer">${EC.icon('trash', 15)}</button></td></tr>`).join('')}</tbody></table>
+              <div class="row" style="margin-top:10px"><button class="btn" id="addApr" ${s.appreciations.length >= 12 ? 'disabled' : ''}>${EC.icon('plus')} Ajouter une appréciation</button></div>
             </div>
             <div class="card">
               <h2>Apparence</h2><p class="lead">Thème de l'application.</p>
@@ -135,6 +200,40 @@
       root.querySelector('#addSub').addEventListener('click', () =>
         commit((d) => d.subjects.push({ id: EC.Schema.uid('m'), name: 'Nouvelle matière', coef: 1 }), { rerender: true })
       );
+
+      root.querySelectorAll('[data-bl]').forEach((el) => el.addEventListener('change', () => commit((d) => (d.bulletin[el.dataset.bl] = el.value))));
+      root.querySelector('#blColor').addEventListener('change', (e) => commit((d) => (d.bulletin.couleur = e.target.value)));
+      root.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => root.querySelector(`[data-file="${b.dataset.pick}"]`).click()));
+      root.querySelectorAll('[data-file]').forEach((inp) =>
+        inp.addEventListener('change', async () => {
+          const key = inp.dataset.file;
+          const max = Number(root.querySelector(`[data-pick="${key}"]`).dataset.max);
+          try {
+            const url = await readImage(inp.files[0], max);
+            commit((d) => (d.bulletin[key] = url), { rerender: true });
+          } catch (e) {
+            EC.toast(e.message, 'error');
+          }
+          inp.value = '';
+        })
+      );
+      root.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', () => commit((d) => (d.bulletin[b.dataset.clear] = ''), { rerender: true })));
+
+      const abody = root.querySelectorAll('tbody')[2];
+      abody.addEventListener('change', (e) => {
+        const el = e.target.closest('[data-apr]');
+        if (!el) return;
+        const i = Number(el.closest('tr').dataset.a);
+        commit((d) => (d.appreciations[i][el.dataset.apr] = el.dataset.apr === 'min' ? Number(el.value) : el.value));
+      });
+      abody.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-arm]');
+        if (b) commit((d) => d.appreciations.splice(Number(b.closest('tr').dataset.a), 1), { rerender: true });
+      });
+      root.querySelector('#addApr').addEventListener('click', () => {
+        const last = s.appreciations[s.appreciations.length - 1];
+        commit((d) => d.appreciations.push({ label: 'Nouvelle appréciation', min: Math.min(20, (last ? last.min : 0) + 1) }), { rerender: true });
+      });
 
       const mbody = root.querySelectorAll('tbody')[1];
       mbody.addEventListener('change', (e) => {

@@ -144,7 +144,10 @@ function parseParametres(ws, warnings) {
       if (!label || typeof min !== 'number') break;
       mentions.push({ label, min });
     }
-    if (mentions.length) settings.mentions = mentions;
+    if (mentions.length) {
+      settings.mentions = mentions;
+      settings.appreciations = mentions.map((m) => ({ ...m })); // même échelle par défaut pour les appréciations
+    }
   }
   return { settings, subjectSlots };
 }

@@ -344,6 +344,75 @@
     return 'band-pass';
   }
 
+  /** Libellé d'un tableau de seuils croissants (mentions, appréciations) pour une valeur donnée. */
+  function appreciationFor(value, scale) {
+    return mentionFor(value, scale);
+  }
+
+  /** Note d'une matière pour une période : mois = note saisie ; trimestre / année = moyenne des périodes qui la composent. */
+  function subjectNote(state, studentId, subjectId, periodKey) {
+    const p = PERIOD_BY_KEY[periodKey];
+    if (p.kind === 'month') {
+      const g = state.grades[studentId];
+      const v = g && g[periodKey] && g[periodKey][subjectId];
+      return isNum(v) ? v : null;
+    }
+    const parts = p.kind === 'term' ? TERMS.find((t) => t.key === periodKey).months : TERMS.map((t) => t.key);
+    return meanOfAvailable(parts.map((k) => subjectNote(state, studentId, subjectId, k)));
+  }
+
+  /**
+   * Données d'un bulletin (un élève, une période).
+   * La moyenne, le rang, la mention et la décision viennent du calcul officiel ; la colonne « notes »
+   * affiche la note du mois, ou la moyenne de la matière sur le trimestre / l'année.
+   */
+  function bulletinData(state, results, studentId, periodKey) {
+    const i = results.position.get(studentId);
+    if (i === undefined || !PERIOD_BY_KEY[periodKey]) return null;
+    const settings = state.settings;
+    const entry = results.list[i];
+    const p = results.periods[periodKey];
+    const rows = [];
+    let totalCoef = 0;
+    let totalPoints = 0;
+    settings.subjects
+      .filter((s) => isNum(s.coef) && s.coef > 0)
+      .forEach((s) => {
+        const note = subjectNote(state, studentId, s.id, periodKey);
+        if (isNum(note)) {
+          totalCoef += s.coef;
+          totalPoints += note * s.coef;
+        }
+        rows.push({
+          n: rows.length + 1,
+          name: s.name,
+          coef: s.coef,
+          note,
+          appreciation: isNum(note) ? appreciationFor(note, settings.appreciations || settings.mentions) : '',
+        });
+      });
+    const avg = p.avgs[i];
+    const has = isNum(avg);
+    return {
+      student: entry.student,
+      name: entry.name,
+      number: entry.number,
+      periodKey,
+      periodLabel: PERIOD_BY_KEY[periodKey].label,
+      kind: PERIOD_BY_KEY[periodKey].kind,
+      rows,
+      totalCoef,
+      totalPoints: round2(totalPoints),
+      hasData: has,
+      avg: has ? avg : null,
+      rank: has ? p.ranks[i] : null,
+      of: p.counted,
+      mention: has ? p.mentions[i] : '',
+      appreciation: has ? appreciationFor(avg, settings.appreciations || settings.mentions) : '',
+      decision: has ? p.decisions[i] : '',
+    };
+  }
+
   /** Convertit une saisie utilisateur en note valide. */
   function parseGrade(text) {
     if (text === null || text === undefined) return { empty: true };
@@ -381,5 +450,8 @@
     subjectAverages,
     gradeBand,
     parseGrade,
+    appreciationFor,
+    subjectNote,
+    bulletinData,
   };
 });

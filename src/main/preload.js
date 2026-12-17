@@ -21,7 +21,7 @@ contextBridge.exposeInMainWorld('ecolerr', {
   exportExcel: (period) => invoke('excel:export', period),
 
   printPdf: (opts) => invoke('print:pdf', opts),
-  printDialog: () => invoke('print:dialog'),
+  printDialog: (opts) => invoke('print:dialog', opts),
 
   openDataDir: () => invoke('shell:open-data-dir'),
   openBackupDir: () => invoke('shell:open-backup-dir'),

@@ -14,6 +14,7 @@
     { id: 'results', label: 'Trimestres et année', icon: 'table' },
     { id: 'ranking', label: 'Classement', icon: 'trophy' },
     { id: 'card', label: 'Fiche élève', icon: 'card' },
+    { id: 'bulletins', label: 'Bulletins de notes', icon: 'print' },
     { group: 'Administration' },
     { id: 'settings', label: 'Paramètres', icon: 'sliders' },
     { id: 'data', label: 'Données et sauvegardes', icon: 'database' },
@@ -122,6 +123,7 @@
     if (action === 'backup-now') return EC.backupNow();
     if (action === 'print-pdf') {
       const v = EC.views[app.ui.view];
+      if (v.exportPdf) return v.exportPdf();
       return EC.printPdf(v.title, v.landscape);
     }
   }

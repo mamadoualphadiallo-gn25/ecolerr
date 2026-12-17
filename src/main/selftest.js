@@ -44,7 +44,7 @@ async function run({ win, app, log, excel, Store }) {
     if (!info.ready) throw new Error('L\'interface ne s\'est pas initialisée : ' + JSON.stringify(info));
     if (!info.api) throw new Error('Le pont sécurisé (preload) est absent.');
     if (!info.engine) throw new Error('Le moteur de calcul n\'est pas chargé dans l\'interface.');
-    if (info.nav < 7) throw new Error('Navigation incomplète : ' + info.nav);
+    if (info.nav < 10) throw new Error('Navigation incomplète : ' + info.nav);
     if (info.errors.length) throw new Error('Erreurs JavaScript : ' + JSON.stringify(info.errors));
     return info;
   });
@@ -55,8 +55,9 @@ async function run({ win, app, log, excel, Store }) {
       for (const b of document.querySelectorAll('[data-nav]')) {
         b.click();
         await new Promise(r => setTimeout(r, 150));
-        const h = document.querySelector('#view h1');
-        out.push({ nav: b.dataset.nav, title: h ? h.textContent : null });
+        const h = document.getElementById('pageTitle');
+        const v = document.getElementById('view');
+        out.push({ nav: b.dataset.nav, title: h && v.innerHTML.length > 40 ? h.textContent : null });
       }
       return { out, errors: window.__ecolerrErrors || [] };
     })()`);

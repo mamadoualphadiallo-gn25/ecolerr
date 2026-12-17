@@ -411,17 +411,22 @@ function registerIpc() {
       pageSize: 'A4',
       landscape: !!o.landscape,
       printBackground: true,
-      preferCSSPageSize: false,
-      margins: { marginType: 'default' },
+      preferCSSPageSize: !!o.bulletin, // les bulletins imposent leur propre page A4 sans marge
+      margins: { marginType: o.bulletin ? 'none' : 'default' },
     });
     fs.writeFileSync(r.filePath, buf);
     return { ok: true, file: r.filePath };
   });
 
-  handle('print:dialog', (e) => {
-    winOf(e).webContents.print({ silent: false, printBackground: true });
-    return { ok: true };
-  });
+  handle('print:dialog', (e, opts) =>
+    new Promise((resolve) => {
+      const o = opts || {};
+      winOf(e).webContents.print(
+        { silent: false, printBackground: true, pageSize: 'A4', margins: { marginType: o.bulletin ? 'none' : 'default' } },
+        (success, reason) => resolve(success ? { ok: true } : reason === 'cancelled' || reason === 'Print job canceled' ? { ok: true, canceled: true } : { ok: false, error: 'Impression impossible : ' + reason })
+      );
+    })
+  );
 
   // ---- système
   handle('shell:open-data-dir', async () => {
@@ -481,7 +486,8 @@ function buildMenu() {
         nav('Résultats', 'goto:results', 4),
         nav('Classement', 'goto:ranking', 5),
         nav('Fiche élève', 'goto:card', 6),
-        nav('Paramètres', 'goto:settings', 7),
+        nav('Bulletins de notes', 'goto:bulletins', 7),
+        nav('Paramètres', 'goto:settings', 8),
       ],
     },
     {

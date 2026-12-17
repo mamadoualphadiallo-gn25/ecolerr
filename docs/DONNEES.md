@@ -42,3 +42,9 @@ Si le fichier principal est illisible, Ecolerr utilise dans l'ordre la copie pr�
 - Trimestre = moyenne simple des moyennes mensuelles disponibles ; année = moyenne simple des trimestres disponibles.
 - Rang : ordre décroissant, ex æquo partagent le rang (1, 2, 2, 4…).
 - Mention : dernière tranche dont le seuil est ≤ moyenne. Décision : moyenne ≥ seuil de réussite.
+
+## Bulletins de notes
+
+- Écran **Bulletins de notes** : période (mois, trimestre, année), un seul élève ou toute la classe, date, cachet/signature activables.
+- Un bulletin par page A4 ; pour un trimestre ou l'année, la colonne « Notes » affiche la moyenne de chaque matière sur la période, et la moyenne générale, le rang et la mention sont ceux du calcul officiel.
+- Logo, cachet et signature sont enregistrés dans les données (donc dans les sauvegardes). Les élèves sans moyenne sont ignorés en impression de classe, sauf si l'option « Inclure les élèves sans note » est cochée.

@@ -19,6 +19,8 @@
             <li><b>Trimestres et année</b> — rien à saisir : tout est calculé à partir des mois.</li>
             <li><b>Classement</b> — choisissez une période : ordre de mérite et statistiques de la classe.</li>
             <li><b>Fiche élève</b> — tous les résultats d'un élève sur une page, à enregistrer en PDF.</li>
+            <li><b>Bulletins de notes</b> — bulletin officiel d'un mois, d'un trimestre ou de l'année. Choisissez « Un seul élève » ou « Toute la classe » (un bulletin par page A4), puis <i>Imprimer</i> ou <i>Enregistrer en PDF</i>. Enregistrer en PDF permet de vérifier les pages avant impression.</li>
+            <li><b>Paramètres → Bulletin de notes</b> — IRE, DEP/DCE, devise, ville, titre du signataire, couleur du tableau, <b>logo</b>, <b>cachet</b> et <b>signature</b> (images PNG/JPEG ; le fond blanc devient transparent à l'impression). Les appréciations par note se règlent aussi dans Paramètres.</li>
           </ol>
           <h3>Règles de calcul</h3>
           <ul>
@@ -35,7 +37,7 @@
           <ul>
             <li><kbd>Entrée</kbd> / <kbd>↓</kbd> élève suivant · <kbd>↑</kbd> élève précédent · <kbd>←</kbd> <kbd>→</kbd> matière voisine · <kbd>Échap</kbd> annuler la saisie en cours</li>
             <li><kbd>Ctrl</kbd>+<kbd>V</kbd> coller un bloc de notes (ou une liste d'élèves) copié depuis Excel</li>
-            <li><kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>7</kbd> changer d'écran · <kbd>Ctrl</kbd>+<kbd>O</kbd> importer · <kbd>Ctrl</kbd>+<kbd>E</kbd> exporter · <kbd>Ctrl</kbd>+<kbd>P</kbd> PDF · <kbd>Ctrl</kbd>+<kbd>S</kbd> sauvegarde</li>
+            <li><kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>8</kbd> changer d'écran · <kbd>Ctrl</kbd>+<kbd>O</kbd> importer · <kbd>Ctrl</kbd>+<kbd>E</kbd> exporter · <kbd>Ctrl</kbd>+<kbd>P</kbd> PDF · <kbd>Ctrl</kbd>+<kbd>S</kbd> sauvegarde</li>
           </ul>
           <h3>Vos données</h3>
           <p>Tout est enregistré automatiquement sur votre ordinateur, sans connexion Internet. Une sauvegarde est créée chaque jour ; vous pouvez aussi en créer, en exporter et en restaurer dans « Données et sauvegardes ».</p>

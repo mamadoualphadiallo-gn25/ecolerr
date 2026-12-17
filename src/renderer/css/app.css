@@ -333,3 +333,70 @@ dialog::backdrop { background: rgba(10, 15, 25, .55); }
 .print-title { display: none; margin-bottom: 10px; }
 .print-title h2 { font-size: 18px; }
 .print-title p { margin: 2px 0 0; color: #555; }
+
+/* ================= Bulletin de notes (modèle officiel, A4 portrait) ================= */
+.bl-preview { display: grid; gap: 18px; justify-items: center; }
+.bl-page { zoom: .78; box-shadow: var(--shadow); background: #fff; }
+#blPrint { display: none; }
+
+.bulletin {
+  --bl-color: #c2278f;
+  width: 210mm; height: 296mm; padding: 9mm 14mm 8mm; box-sizing: border-box; overflow: hidden;
+  background: #fff; color: #1a1a1a; font: 12pt/1.3 "Segoe UI", Arial, sans-serif; page: bulletin; break-after: page; position: relative;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.bulletin:last-child { break-after: auto; }
+.bl-head { display: grid; grid-template-columns: 1fr 1.5fr 1fr; align-items: start; }
+.bl-left { font-size: 9.5pt; text-transform: uppercase; line-height: 1.5; }
+.bl-center { text-align: center; }
+.bl-pays { font-size: 16pt; letter-spacing: .3px; }
+.bl-devise { font-size: 12pt; color: #b0763a; }
+.bl-line { width: 62%; height: 1px; background: #444; margin: 5px auto 0; }
+.bl-school { display: grid; grid-template-columns: 24mm 1fr 26mm; gap: 8mm; align-items: center; margin-top: 4mm; }
+.bl-flag { display: flex; height: 23mm; width: 24mm; }
+.bl-flag i { flex: 1; display: block; }
+.bl-flag i:nth-child(1) { background: #d6605a; } .bl-flag i:nth-child(2) { background: #e8d36a; } .bl-flag i:nth-child(3) { background: #4fb08a; }
+.bl-schoolname { text-align: center; }
+.bl-schoolname b { display: block; font-size: 13pt; letter-spacing: .4px; color: #333; }
+.bl-schoolname span { font-size: 11pt; color: #555; }
+.bl-logo { width: 26mm; height: 26mm; background-size: contain; background-repeat: no-repeat; background-position: center; justify-self: end; }
+.bl-rule { height: 3.4mm; background: #6b6b6b; margin: 4mm 0 0; }
+.bl-title { text-align: center; font-size: 17pt; font-weight: 500; text-decoration: underline; margin: 8mm 0 5mm; letter-spacing: .2px; }
+.bl-id { display: grid; grid-template-columns: 24mm 1.3fr 1fr; gap: 6mm; align-items: start; margin-bottom: 6mm; }
+.bl-photo { width: 24mm; height: 24mm; }
+.bl-photo svg { width: 100%; height: 100%; display: block; }
+.bl-id dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 1.5mm 3mm; font-size: 12pt; }
+.bl-id dt { color: #333; white-space: nowrap; }
+.bl-id dd { margin: 0; font-weight: 600; border-bottom: 1px dotted #999; min-height: 1.2em; }
+.bl-table { width: 100%; border-collapse: collapse; font-size: 11.5pt; }
+.bl-table th, .bl-table td { border: 1.3px solid #222; padding: .8mm 2mm; background: #fff; height: 7.6mm; }
+.bl-table thead th { background: var(--bl-color) !important; color: #fff !important; font-weight: 500; position: static; height: 8mm; font-size: 11pt; text-align: center; }
+.bl-table td.c { text-align: center; }
+.bl-table td.subj { font-weight: 700; }
+.bl-table td.note { font-weight: 700; }
+.bl-table td.note.low { color: #b3261e; }
+.bl-table tfoot td { background: #e6e6e6; font-weight: 700; }
+.bl-sum { display: grid; grid-template-columns: 1.2fr 1fr; gap: 5mm 8mm; margin: 5mm 0 0; font-size: 12pt; }
+.bl-sum span { color: #333; }
+.bl-sum b { font-weight: 700; }
+.bl-sum .wide { grid-column: 1 / -1; }
+.bl-date { text-align: right; margin-top: 7mm; font-style: italic; font-weight: 600; letter-spacing: .3px; }
+.bl-sign { display: grid; grid-template-columns: 1fr 1fr; margin-top: 3mm; }
+.bl-parent { align-self: center; text-align: center; font-size: 12pt; }
+.bl-dir { position: relative; height: 40mm; text-align: center; }
+.bl-dirtitle { font-weight: 600; font-size: 11.5pt; }
+.bl-cachet, .bl-signature { position: absolute; background-size: contain; background-repeat: no-repeat; background-position: center; mix-blend-mode: multiply; }
+.bl-cachet { left: 8mm; top: 5mm; width: 36mm; height: 34mm; }
+.bl-signature { left: 24mm; top: 2mm; width: 52mm; height: 30mm; }
+
+@media print {
+  body.printing-bulletins { background: #fff !important; }
+  body.printing-bulletins #app { display: none !important; }
+  body.printing-bulletins #blPrint { display: block; }
+  body.printing-bulletins .bulletin { margin: 0; }
+  .bl-page { zoom: 1; box-shadow: none; }
+}
+@page bulletin { size: A4 portrait; margin: 0; }
+
+.bl-table.dense th, .bl-table.dense td { height: 6.4mm; padding: .3mm 2mm; font-size: 10.5pt; }
+.bl-table.dense thead th { height: 7mm; }

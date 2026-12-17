@@ -268,3 +268,68 @@ test('performance : 500 élèves × 12 matières × 9 mois se calcule en moins d
   assert.ok(Date.now() - t0 < 1000, 'calcul trop lent : ' + (Date.now() - t0) + ' ms');
   assert.equal(res.periods.final.counted, 500);
 });
+
+test('bulletin : notes par matière, totaux, moyenne/rang officiels, trimestre et année', () => {
+  const st = mini({
+    s1: { oct: { a: 10, b: 16 }, nov: { a: 14 } },
+    s2: { oct: { a: 8, b: 9 } },
+  });
+  st.settings.subjects.push({ id: 'z', name: 'Inutilisée', coef: 0 });
+  const res = E.compute(st);
+
+  const m = E.bulletinData(st, res, 's1', 'oct');
+  assert.equal(m.rows.length, 2); // la matière à coefficient 0 n'apparaît pas
+  assert.deepEqual(m.rows.map((r) => [r.n, r.name, r.coef, r.note]), [[1, 'A', 2, 10], [2, 'B', 1, 16]]);
+  assert.equal(m.totalCoef, 3);
+  assert.equal(m.totalPoints, 36);
+  assert.equal(m.avg, 12);
+  assert.equal(m.rank, 1);
+  assert.equal(m.of, 2);
+  assert.equal(m.mention, 'Assez bien');
+  assert.equal(m.appreciation, 'Assez bien');
+  assert.equal(m.rows[0].appreciation, 'Passable');
+
+  // Mois partiel : seules les matières notées comptent dans les totaux
+  const n = E.bulletinData(st, res, 's1', 'nov');
+  assert.equal(n.rows[1].note, null);
+  assert.equal(n.totalCoef, 2);
+  assert.equal(n.avg, 14);
+
+  // Trimestre : note de matière = moyenne des mois ; moyenne générale = calcul officiel
+  const t1 = E.bulletinData(st, res, 's1', 't1');
+  assert.equal(t1.rows[0].note, 12); // (10 + 14) / 2
+  assert.equal(t1.rows[1].note, 16);
+  assert.equal(t1.avg, E.resultFor(res, 's1', 't1').avg);
+  assert.equal(E.bulletinData(st, res, 's1', 'final').rows[0].note, 12);
+
+  // Élève sans note, élève inconnu
+  const none = E.bulletinData(st, res, 's3', 'oct');
+  assert.equal(none.hasData, false);
+  assert.equal(none.avg, null);
+  assert.equal(E.bulletinData(st, res, 'inconnu', 'oct'), null);
+});
+
+test('schéma : en-tête de bulletin, appréciations et images validés', () => {
+  const st = mini({});
+  const n0 = S.normalizeState(JSON.parse(JSON.stringify(st)));
+  assert.equal(n0.settings.bulletin.pays, 'RÉPUBLIQUE DE GUINÉE');
+  assert.equal(n0.settings.bulletin.couleur, '#c2278f');
+  assert.equal(n0.settings.appreciations.length, n0.settings.mentions.length);
+
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  const ok = JSON.parse(JSON.stringify(st));
+  ok.settings.bulletin = { ire: ' CONAKRY ', cachet: png, couleur: '#112233' };
+  const n1 = S.normalizeState(ok);
+  assert.equal(n1.settings.bulletin.ire, 'CONAKRY');
+  assert.equal(n1.settings.bulletin.cachet, png);
+  assert.equal(n1.settings.bulletin.couleur, '#112233');
+
+  for (const bad of ['http://exemple.com/x.png', 'data:text/html;base64,AAAA', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,' + 'A'.repeat(1500001)]) {
+    const b = JSON.parse(JSON.stringify(st));
+    b.settings.bulletin = { signature: bad };
+    assert.throws(() => S.normalizeState(b), /image/i);
+  }
+  const badScale = JSON.parse(JSON.stringify(st));
+  badScale.settings.appreciations = [{ label: 'A', min: 5 }, { label: 'B', min: 2 }];
+  assert.throws(() => S.normalizeState(badScale), /croissants/);
+});

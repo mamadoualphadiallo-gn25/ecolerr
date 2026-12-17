@@ -20,7 +20,8 @@ Détails : [docs/INSTALLATION.md](docs/INSTALLATION.md).
 2. **Élèves** : un élève par ligne (500 max) ; collage possible depuis Excel.
 3. **Saisie des notes** : choisir le mois, saisir les notes sur 20 ; moyenne, rang, mention et décision sont calculés en direct.
 4. **Trimestres et année**, **Classement**, **Fiche élève** : automatiques ; export PDF et Excel.
-5. **Importer mon classeur Excel** (Fichier → Importer, `Ctrl+O`) pour reprendre une classe existante.
+5. **Bulletins de notes** : bulletin officiel (mensuel, trimestriel ou annuel) avec en-tête, logo, **cachet et signature** ; impression ou PDF pour **un élève** ou pour **toute la classe** (un bulletin par page A4).
+6. **Importer mon classeur Excel** (Fichier → Importer, `Ctrl+O`) pour reprendre une classe existante.
 
 Aide intégrée : menu **Aide** (`F1`).
 

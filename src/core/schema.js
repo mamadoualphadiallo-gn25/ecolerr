@@ -42,6 +42,33 @@
         { label: 'Excellent', min: 18 },
       ],
       subjects: [],
+      // Appréciations (par matière et générale) : mêmes principes que les mentions, modifiables.
+      appreciations: [
+        { label: 'Insuffisant', min: 0 },
+        { label: 'Passable', min: 10 },
+        { label: 'Assez bien', min: 12 },
+        { label: 'Bien', min: 14 },
+        { label: 'Très bien', min: 16 },
+        { label: 'Excellent', min: 18 },
+      ],
+      bulletin: defaultBulletin(),
+    };
+  }
+
+  function defaultBulletin() {
+    return {
+      pays: 'RÉPUBLIQUE DE GUINÉE',
+      devise: 'Travail-Justice-Solidarité',
+      ministere: 'MEPU-A',
+      ire: '',
+      dep: '',
+      slogan: '',
+      ville: '',
+      signataire: 'Le Directeur Général',
+      couleur: '#c2278f',
+      logo: '',
+      cachet: '',
+      signature: '',
     };
   }
 
@@ -66,6 +93,30 @@
     const e = new Error(msg);
     e.userMessage = msg;
     throw e;
+  }
+
+  const MAX_IMAGE_CHARS = 1500000;
+
+  function image(v, what) {
+    if (v === undefined || v === null || v === '') return '';
+    if (typeof v !== 'string' || v.length > MAX_IMAGE_CHARS || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) {
+      fail(`L'image « ${what} » est invalide ou trop volumineuse (PNG, JPEG ou WebP, 1 Mo maximum).`);
+    }
+    return v;
+  }
+
+  /** Tableau de seuils croissants (mentions, appréciations). */
+  function scale(list, what) {
+    if (!Array.isArray(list) || list.length < 1 || list.length > 12) fail(`Le tableau « ${what} » est invalide (1 à 12 lignes).`);
+    const out = list.map((m) => ({ label: str(m && m.label, 40), min: Number(m && m.min) }));
+    out.forEach((m, i) => {
+      if (!m.label) fail(`La ligne n°${i + 1} du tableau « ${what} » n'a pas de nom.`);
+      if (!isFinite(m.min) || m.min < 0 || m.min > Engine.MAX_GRADE) {
+        fail(`Le seuil « ${m.label} » (${what}) doit être compris entre 0 et 20.`);
+      }
+      if (i > 0 && m.min <= out[i - 1].min) fail(`Les seuils du tableau « ${what} » doivent être strictement croissants.`);
+    });
+    return out;
   }
 
   /**
@@ -99,25 +150,30 @@
         annualFail: str(rd.annualFail, 80) || base.decisions.annualFail,
       },
       mentions: base.mentions,
+      appreciations: base.appreciations,
+      bulletin: base.bulletin,
       subjects: [],
     };
 
-    if (rs.mentions !== undefined) {
-      if (!Array.isArray(rs.mentions) || rs.mentions.length < 1 || rs.mentions.length > 12) {
-        fail('Le tableau des mentions est invalide (1 à 12 lignes).');
-      }
-      const ms = rs.mentions.map((m) => ({ label: str(m && m.label, 40), min: Number(m && m.min) }));
-      ms.forEach((m, i) => {
-        if (!m.label) fail(`La mention n°${i + 1} n'a pas de nom.`);
-        if (!isFinite(m.min) || m.min < 0 || m.min > Engine.MAX_GRADE) {
-          fail(`Le seuil de la mention « ${m.label} » doit être compris entre 0 et 20.`);
-        }
-        if (i > 0 && m.min <= ms[i - 1].min) {
-          fail('Les seuils des mentions doivent être strictement croissants.');
-        }
-      });
-      settings.mentions = ms;
-    }
+    if (rs.mentions !== undefined) settings.mentions = scale(rs.mentions, 'mentions');
+    settings.appreciations = rs.appreciations !== undefined ? scale(rs.appreciations, 'appréciations') : settings.mentions.map((m) => ({ ...m }));
+
+    const rb = rs.bulletin && typeof rs.bulletin === 'object' ? rs.bulletin : {};
+    const bd = defaultBulletin();
+    settings.bulletin = {
+      pays: rb.pays === undefined ? bd.pays : str(rb.pays, 80),
+      devise: rb.devise === undefined ? bd.devise : str(rb.devise, 80),
+      ministere: rb.ministere === undefined ? bd.ministere : str(rb.ministere, 60),
+      ire: str(rb.ire, 60),
+      dep: str(rb.dep, 60),
+      slogan: str(rb.slogan, 100),
+      ville: str(rb.ville, 60),
+      signataire: rb.signataire === undefined ? bd.signataire : str(rb.signataire, 80),
+      couleur: /^#[0-9a-fA-F]{6}$/.test(rb.couleur || '') ? rb.couleur : bd.couleur,
+      logo: image(rb.logo, 'logo'),
+      cachet: image(rb.cachet, 'cachet'),
+      signature: image(rb.signature, 'signature'),
+    };
 
     const rsub = rs.subjects === undefined ? [] : rs.subjects;
     if (!Array.isArray(rsub)) fail('La liste des matières est invalide.');
@@ -194,5 +250,5 @@
     };
   }
 
-  return { SCHEMA_VERSION, MONTH_KEYS, uid, defaultSettings, defaultState, normalizeState };
+  return { SCHEMA_VERSION, MONTH_KEYS, uid, defaultSettings, defaultBulletin, defaultState, normalizeState };
 });
