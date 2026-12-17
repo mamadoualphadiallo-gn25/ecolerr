@@ -1,0 +1,199 @@
+(function () {
+  'use strict';
+  const EC = window.EC;
+  const E = EC.Engine;
+
+  const FIELDS = ['matricule', 'nom', 'prenom', 'sexe', 'naissance', 'lieu', 'parent', 'tel', 'obs'];
+
+  function rowHtml(s, i, dup) {
+    const inp = (f, extra) => `<input class="in ${f === 'matricule' ? 'mat' : ''}" data-f="${f}" value="${EC.esc(s[f])}" ${extra || ''} autocomplete="off">`;
+    return `<tr data-sid="${s.id}" class="${dup ? 'dup' : ''}">
+      <td class="sticky-1 num-cell">${i + 1}</td>
+      <td class="t">${inp('matricule', 'maxlength="40"')}</td>
+      <td class="t">${inp('nom', 'maxlength="80"')}</td>
+      <td class="t">${inp('prenom', 'maxlength="80"')}</td>
+      <td class="c"><select data-f="sexe" aria-label="Sexe"><option value=""></option><option value="M" ${s.sexe === 'M' ? 'selected' : ''}>M</option><option value="F" ${s.sexe === 'F' ? 'selected' : ''}>F</option></select></td>
+      <td class="t"><input class="in" type="date" data-f="naissance" value="${/^\d{4}-\d{2}-\d{2}$/.test(s.naissance) ? s.naissance : ''}">${/^\d{4}-\d{2}-\d{2}$/.test(s.naissance) || !s.naissance ? '' : `<span class="hint" title="Date au format libre">${EC.esc(s.naissance)}</span>`}</td>
+      <td class="t">${inp('lieu', 'maxlength="80"')}</td>
+      <td class="t">${inp('parent', 'maxlength="120"')}</td>
+      <td class="t">${inp('tel', 'maxlength="40"')}</td>
+      <td class="t">${inp('obs', 'maxlength="300"')}</td>
+      <td class="c"><button class="btn small icon danger" data-del title="Supprimer cet élève" aria-label="Supprimer cet élève">${EC.icon('trash', 15)}</button></td>
+    </tr>`;
+  }
+
+  function duplicateMatricules() {
+    const count = new Map();
+    EC.app.state.students.forEach((s) => {
+      const m = s.matricule.trim();
+      if (m) count.set(m, (count.get(m) || 0) + 1);
+    });
+    return new Set([...count].filter(([, n]) => n > 1).map(([m]) => m));
+  }
+
+  EC.views.students = {
+    title: 'Élèves',
+
+    actions() {
+      return `<button class="btn" data-act="sort">${EC.icon('sort')} Trier A → Z</button>
+        <button class="btn primary" data-act="add">${EC.icon('plus')} Ajouter un élève</button>`;
+    },
+    bindActions(box) {
+      box.querySelector('[data-act="add"]').addEventListener('click', () => this.add());
+      box.querySelector('[data-act="sort"]').addEventListener('click', () => this.sort());
+    },
+
+    add() {
+      const st = EC.app.state;
+      if (st.students.length >= E.MAX_STUDENTS) return EC.toast(`Maximum ${E.MAX_STUDENTS} élèves atteint.`, 'error');
+      const s = { id: EC.Schema.uid('e'), matricule: '', nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' };
+      EC.mutate((x) => x.students.push(s));
+      EC.app.ui.filter = '';
+      this.render(document.getElementById('view'));
+      const row = document.querySelector(`tr[data-sid="${s.id}"]`);
+      if (row) {
+        row.scrollIntoView({ block: 'center' });
+        row.querySelector('[data-f="nom"]').focus();
+      }
+    },
+
+    async sort() {
+      if (!EC.app.state.students.length) return;
+      const ok = await EC.confirm({
+        title: 'Trier les élèves par ordre alphabétique ?',
+        message: 'Les numéros (N°) seront renumérotés. Les notes restent associées à chaque élève.',
+        confirmText: 'Trier',
+      });
+      if (!ok) return;
+      EC.mutate((x) => x.students.sort((a, b) => EC.normName(a.nom + ' ' + a.prenom).localeCompare(EC.normName(b.nom + ' ' + b.prenom), 'fr')));
+      this.render(document.getElementById('view'));
+      EC.toast('Élèves triés par nom.', 'ok');
+    },
+
+    render(root) {
+      const st = EC.app.state;
+      const dups = duplicateMatricules();
+      root.innerHTML = `
+        <div class="toolbar no-print">
+          <input type="search" id="q" placeholder="Rechercher un nom, un matricule…" value="${EC.esc(EC.app.ui.filter)}" style="min-width:300px">
+          <span class="badge" id="count"></span>
+          <span class="hint">Astuce : copiez des lignes dans Excel (Matricule, Nom, Prénom, Sexe…) puis collez-les dans une case avec Ctrl+V.</span>
+        </div>
+        <div class="table-wrap fill">
+          <table id="tbl">
+            <thead><tr>
+              <th class="sticky-1">N°</th><th style="min-width:110px">Matricule</th><th style="min-width:170px">Nom</th><th style="min-width:170px">Prénom</th><th style="width:70px">Sexe</th>
+              <th style="min-width:150px">Naissance</th><th style="min-width:150px">Lieu de naissance</th><th style="min-width:170px">Parent / Tuteur</th><th style="min-width:130px">Téléphone</th><th style="min-width:200px">Observations</th><th style="width:50px"></th>
+            </tr></thead>
+            <tbody>${
+              st.students.length
+                ? st.students.map((s, i) => rowHtml(s, i, s.matricule.trim() && dups.has(s.matricule.trim()))).join('')
+                : `<tr><td colspan="11" class="empty-row">Aucun élève inscrit. Cliquez sur « Ajouter un élève » ou collez une liste depuis Excel.</td></tr>`
+            }</tbody>
+          </table>
+        </div>`;
+      const body = root.querySelector('tbody');
+      const q = root.querySelector('#q');
+
+      const applyFilter = () => {
+        const f = EC.normName(q.value.trim());
+        EC.app.ui.filter = q.value;
+        let shown = 0;
+        body.querySelectorAll('tr[data-sid]').forEach((tr) => {
+          const s = EC.app.state.students.find((x) => x.id === tr.dataset.sid);
+          const hay = EC.normName(`${s.matricule} ${s.nom} ${s.prenom}`);
+          const vis = !f || hay.includes(f);
+          tr.hidden = !vis;
+          if (vis) shown++;
+        });
+        root.querySelector('#count').textContent = `${shown} affiché(s) · ${EC.app.state.students.length} / ${E.MAX_STUDENTS}`;
+      };
+      q.addEventListener('input', applyFilter);
+      applyFilter();
+
+      body.addEventListener('change', (e) => {
+        const el = e.target.closest('[data-f]');
+        if (!el) return;
+        const tr = el.closest('tr');
+        const f = el.dataset.f;
+        let v = el.value.trim();
+        if (f === 'sexe') v = v.toUpperCase();
+        EC.mutate((x) => {
+          const s = x.students.find((y) => y.id === tr.dataset.sid);
+          if (s) s[f] = v;
+        });
+        if (f === 'matricule') {
+          const d = duplicateMatricules();
+          body.querySelectorAll('tr[data-sid]').forEach((r) => {
+            const s = EC.app.state.students.find((y) => y.id === r.dataset.sid);
+            r.classList.toggle('dup', !!(s.matricule.trim() && d.has(s.matricule.trim())));
+          });
+          if (v && d.has(v)) EC.toast(`Le matricule « ${v} » est utilisé par plusieurs élèves.`, 'error');
+        }
+      });
+
+      body.addEventListener('click', async (e) => {
+        const del = e.target.closest('[data-del]');
+        if (!del) return;
+        const tr = del.closest('tr');
+        const s = EC.app.state.students.find((y) => y.id === tr.dataset.sid);
+        const hasGrades = !!EC.app.state.grades[s.id];
+        const name = `${s.nom} ${s.prenom}`.trim() || 'cet élève';
+        const ok = await EC.confirm({
+          title: 'Supprimer cet élève ?',
+          message: `${name} sera retiré de la liste${hasGrades ? ' et toutes ses notes seront supprimées' : ''}. Cette action est définitive (une sauvegarde automatique existe cependant, voir « Données et sauvegardes »).`,
+          confirmText: 'Supprimer',
+          danger: true,
+        });
+        if (!ok) return;
+        EC.mutate((x) => {
+          x.students = x.students.filter((y) => y.id !== s.id);
+          delete x.grades[s.id];
+        });
+        this.render(document.getElementById('view'));
+        EC.toast('Élève supprimé.', 'ok');
+      });
+
+      // Collage de lignes depuis Excel : remplit à partir de la case active, ajoute des lignes si besoin.
+      body.addEventListener('paste', (e) => {
+        const el = e.target.closest('[data-f]');
+        const text = e.clipboardData && e.clipboardData.getData('text');
+        if (!el || !text || (!text.includes('\t') && !text.includes('\n'))) return;
+        e.preventDefault();
+        const rows = EC.parseClipboard(text);
+        const startId = el.closest('tr').dataset.sid;
+        const f0 = FIELDS.indexOf(el.dataset.f);
+        let added = 0;
+        let skipped = 0;
+        EC.mutate((x) => {
+          let idx = x.students.findIndex((s) => s.id === startId);
+          rows.forEach((cols) => {
+            if (idx >= x.students.length) {
+              if (x.students.length >= E.MAX_STUDENTS) {
+                skipped++;
+                idx++;
+                return;
+              }
+              x.students.push({ id: EC.Schema.uid('e'), matricule: '', nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' });
+              added++;
+            }
+            const s = x.students[idx];
+            cols.forEach((c, j) => {
+              const f = FIELDS[f0 + j];
+              if (!f) return;
+              let v = c.trim();
+              if (f === 'sexe') {
+                const t = EC.normName(v)[0];
+                v = t === 'f' ? 'F' : t === 'm' || t === 'g' ? 'M' : '';
+              }
+              s[f] = v;
+            });
+            idx++;
+          });
+        });
+        this.render(document.getElementById('view'));
+        EC.toast(`${rows.length - skipped} ligne(s) collée(s)${added ? `, dont ${added} nouvel(le)(s) élève(s)` : ''}.` + (skipped ? ` ${skipped} ignorée(s) : maximum ${E.MAX_STUDENTS} élèves.` : ''), skipped ? 'error' : 'ok');
+      });
+    },
+  };
+})();

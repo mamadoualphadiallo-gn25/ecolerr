@@ -1,0 +1,153 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main, 'feature/**']
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Créer une Release GitHub avec ce tag (ex. v1.0.1). Laisser vide pour ne produire que les artefacts."
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Compilation, tests et paquets Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'   # pas de signature de code
+      ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: 'false'
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Installer les dépendances
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) { npm ci --no-audit --no-fund } else { npm install --no-audit --no-fund }
+
+      - name: Tests unitaires (calculs, stockage, Excel)
+        run: npm test
+
+      - name: Compiler les paquets Windows (installateur + portable)
+        run: npm run dist
+
+      - name: Lister les fichiers produits
+        shell: pwsh
+        run: Get-ChildItem dist -File | Select-Object Name, @{n='Mo';e={[math]::Round($_.Length/1MB,1)}} | Format-Table -AutoSize
+
+      - name: Auto-test de l'application décompressée
+        shell: pwsh
+        run: ./scripts/smoke.ps1 -Exe "$PWD\dist\win-unpacked\Ecolerr.exe" -Name unpacked -IsolateData
+
+      - name: Auto-test de la version portable
+        shell: pwsh
+        run: ./scripts/smoke.ps1 -Exe "$PWD\dist\Ecolerr-Portable.exe" -Name portable -IsolateData
+
+      - name: Installer silencieusement, tester l'application installée, désinstaller
+        shell: pwsh
+        run: |
+          $dir = 'C:\EcolerrInstallTest'
+          $setup = "$PWD\dist\Ecolerr-Setup.exe"
+          Write-Host "==> Installation silencieuse dans $dir"
+          $p = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$dir" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Installateur : code de sortie $($p.ExitCode)" }
+          if (-not (Test-Path "$dir\Ecolerr.exe")) { throw "Ecolerr.exe absent après installation" }
+          if (-not (Test-Path "$dir\Uninstall Ecolerr.exe")) { throw "Désinstalleur absent" }
+          Get-ChildItem $dir | Select-Object Name | Format-Table -AutoSize
+
+          # Test de l'application installée, avec le vrai dossier de données %APPDATA%\Ecolerr
+          ./scripts/smoke.ps1 -Exe "$dir\Ecolerr.exe" -Name installed
+
+          Write-Host "==> Désinstallation silencieuse"
+          Start-Process -FilePath "$dir\Uninstall Ecolerr.exe" -ArgumentList '/S' -Wait
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Test-Path "$dir\Ecolerr.exe") -and ((Get-Date) -lt $deadline)) { Start-Sleep -Seconds 2 }
+          if (Test-Path "$dir\Ecolerr.exe") { throw "Ecolerr.exe toujours présent après désinstallation" }
+          Write-Host "Programme supprimé."
+          # Les données de l'utilisateur doivent survivre à la désinstallation
+          if (-not (Test-Path "$env:APPDATA\Ecolerr")) { throw "Le dossier de données %APPDATA%\Ecolerr a été supprimé par la désinstallation" }
+          Write-Host "Données conservées : $env:APPDATA\Ecolerr"
+
+      - name: Empreintes SHA-256
+        shell: pwsh
+        run: |
+          Get-ChildItem dist\Ecolerr-Setup.exe, dist\Ecolerr-Portable.exe |
+            ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
+            Set-Content -Encoding ascii dist\SHA256SUMS.txt
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Publier les artefacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ecolerr-Windows
+          path: |
+            dist/Ecolerr-Setup.exe
+            dist/Ecolerr-Portable.exe
+            dist/SHA256SUMS.txt
+            smoke-*.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Conserver le package-lock.json généré
+        if: ${{ hashFiles('package-lock.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-lock
+          path: package-lock.json
+          retention-days: 7
+
+  release:
+    name: Publier la Release GitHub
+    needs: build-windows
+    runs-on: ubuntu-latest
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
+    permissions:
+      contents: write
+    steps:
+      - name: Télécharger les paquets
+        uses: actions/download-artifact@v4
+        with:
+          name: Ecolerr-Windows
+          path: release
+
+      - name: Créer la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          ls -la release
+          cat > notes.md <<'NOTES'
+          ## Ecolerr pour Windows
+
+          | Fichier | Usage |
+          |---|---|
+          | **Ecolerr-Setup.exe** | Installateur Windows (recommandé) : raccourcis Bureau et menu Démarrer, désinstallation propre. |
+          | **Ecolerr-Portable.exe** | Version portable : à lancer directement, sans installation. |
+          | SHA256SUMS.txt | Empreintes pour vérifier l'intégrité des téléchargements. |
+
+          Windows 10 / 11 (64 bits). Aucun autre logiciel à installer (ni Node.js, ni Python).
+
+          > Ces programmes ne sont pas signés numériquement : Windows SmartScreen peut afficher « Windows a protégé votre ordinateur ». Cliquez sur **Informations complémentaires → Exécuter quand même**.
+
+          Vos données restent sur votre ordinateur (`%APPDATA%\Ecolerr`) et sont conservées lors d'une mise à jour ou d'une désinstallation.
+          NOTES
+          gh release create "$TAG" release/Ecolerr-Setup.exe release/Ecolerr-Portable.exe release/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Ecolerr $TAG" --notes-file notes.md

@@ -16,9 +16,11 @@ out/
 data/
 backups/
 !tests/fixtures/*.json
+!tests/fixtures/classe-exemple.xlsx
 
 # Système / éditeur
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+smoke-*.json
