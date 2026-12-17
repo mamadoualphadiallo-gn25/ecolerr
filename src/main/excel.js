@@ -11,6 +11,7 @@
 const ExcelJS = require('exceljs');
 const Engine = require('../core/engine');
 const Schema = require('../core/schema');
+const Info = require('../core/studentinfo');
 
 const MONTH_SHEETS = {
   oct: 'octobre',
@@ -71,12 +72,7 @@ function parseSexe(v) {
 }
 
 function parseDate(v) {
-  if (v instanceof Date) return isoDate(v);
-  if (typeof v === 'number' && v > 15000 && v < 80000) {
-    // numéro de série Excel (jours depuis le 30/12/1899)
-    return isoDate(new Date(Math.round((v - 25569) * 86400000)));
-  }
-  return text(v);
+  return Info.parseBirthDate(v);
 }
 
 /** Retrouve la ligne d'en-tête d'un onglet de saisie : la ligne qui contient « Matricule » en colonne B. */
@@ -189,25 +185,32 @@ async function importWorkbook(file) {
   settings.subjects = subjects;
 
   // --- élèves ---
-  const insHeader = findHeaderRow(wsIns);
-  const headers = {};
-  for (let c = 1; c <= 14; c++) headers[norm(text(cellValue(wsIns.getCell(insHeader, c))))] = c;
-  const col = (...names) => {
-    for (const n of names) {
-      const k = Object.keys(headers).find((h) => h === n || h.startsWith(n));
-      if (k) return headers[k];
+  // Ligne d'en-tête : la première ligne qui contient au moins « nom » et une autre colonne reconnue.
+  let insHeader = 0;
+  let cols = {};
+  for (let r = 1; r <= 15 && !insHeader; r++) {
+    const cells = [];
+    for (let c = 1; c <= 20; c++) cells.push(text(cellValue(wsIns.getCell(r, c))));
+    const m = Info.mapHeaders(cells);
+    if (m.nom && Object.keys(m).length >= 3) {
+      insHeader = r;
+      cols = m;
     }
-    return null;
-  };
-  const cMat = col('matricule') || 2;
-  const cNom = col('nom') || 3;
-  const cPre = col('prenom') || 4;
-  const cSex = col('sexe') || 5;
-  const cNai = col('date de naissance') || 6;
-  const cLieu = col('lieu') || 7;
-  const cPar = col('parent') || 8;
-  const cTel = col('telephone') || 9;
-  const cObs = col('observation') || 10;
+  }
+  if (!insHeader) {
+    insHeader = findHeaderRow(wsIns);
+    cols = {};
+    warnings.push('Titres de colonnes non reconnus dans « Inscription » : positions habituelles utilisées.');
+  }
+  const cMat = cols.matricule || 2;
+  const cNom = cols.nom || 3;
+  const cPre = cols.prenom || 4;
+  const cSex = cols.sexe || 5;
+  const cNai = cols.naissance || 6;
+  const cLieu = cols.lieu || 7;
+  const cPar = cols.parent || 8;
+  const cTel = cols.tel || 9;
+  const cObs = cols.obs || 10;
 
   const students = [];
   const studentAtOffset = new Map(); // décalage depuis l'en-tête → id
@@ -271,10 +274,13 @@ async function importWorkbook(file) {
   }
   if (rejected > 10) warnings.push(`… et ${rejected - 10} autre(s) note(s) invalide(s) ignorée(s).`);
 
+  const info = {};
+  for (const f of ['matricule', 'sexe', 'naissance', 'lieu', 'parent', 'tel', 'obs']) info[f] = students.filter((x) => x[f]).length;
+
   const state = Schema.normalizeState({ version: Schema.SCHEMA_VERSION, settings, students, grades, ui: { theme: 'system' } });
   return {
     state,
-    report: { students: students.length, subjects: subjects.length, grades: total, byMonth, warnings },
+    report: { students: students.length, subjects: subjects.length, grades: total, byMonth, info, warnings },
   };
 }
 
@@ -372,8 +378,13 @@ async function exportWorkbook(state, file, rankingPeriod) {
   styleHeader(wi.getRow(5));
   [6, 14, 22, 22, 11, 16, 20, 24, 18, 30].forEach((w, i) => (wi.getColumn(i + 1).width = w));
   state.students.forEach((s, i) => {
-    wi.getRow(6 + i).values = [i + 1, s.matricule, s.nom, s.prenom, s.sexe, s.naissance, s.lieu, s.parent, s.tel, s.obs];
+    const row = wi.getRow(6 + i);
+    row.values = [i + 1, s.matricule, s.nom, s.prenom, s.sexe, Info.isoToDate(s.naissance) || s.naissance, s.lieu, s.parent, s.tel, s.obs];
+    row.getCell(6).numFmt = 'dd/mm/yyyy';
+    row.getCell(6).alignment = { horizontal: 'center' };
+    row.getCell(9).numFmt = '@'; // téléphone : texte (garde les 0 du début)
   });
+  wi.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: 10 } };
 
   const identity = (s, i) => [i + 1, s.matricule, s.nom, s.prenom, s.sexe];
   const identityWidths = [6, 14, 22, 22, 8];

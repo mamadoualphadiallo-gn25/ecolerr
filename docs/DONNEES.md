@@ -34,7 +34,8 @@ Si le fichier principal est illisible, Ecolerr utilise dans l'ordre la copie pr�
 ## Importer / exporter Excel
 
 - **Import** (`Ctrl+O`) : lit les onglets *Parametre*, *Inscription* et *Octobre → Juin* d'un classeur « NOTE … ». Seules les saisies sont reprises ; les moyennes, rangs, etc. sont recalculés. Un résumé et d'éventuels avertissements s'affichent avant de confirmer ; les données actuelles ne sont remplacées qu'après confirmation (et sauvegarde automatique).
-- **Export** (`Ctrl+E`) : classeur complet avec les résultats calculés (valeurs, sans formules), ré-importable dans Ecolerr.
+  Dans *Inscription*, les titres de colonnes sont reconnus avec souplesse (Genre, Né(e) le, Contact, Père/Mère…, accents et majuscules sans importance) et les dates écrites « 12/03/2013 » sont comprises. Le résumé d'import indique combien d'élèves ont chaque information (sexe, naissance, lieu, parent, téléphone, observations) : si une colonne est vide dans le fichier, rien ne peut être repris, et ces champs se saisissent dans *Élèves*.
+- **Export** (`Ctrl+E`) : classeur complet avec les résultats calculés (valeurs, sans formules), ré-importable dans Ecolerr. L'onglet *Inscription* contient toutes les informations des élèves (vraies dates Excel `jj/mm/aaaa`, téléphones en texte, filtre sur l'en-tête).
 
 ## Règles de calcul (identiques au classeur)
 

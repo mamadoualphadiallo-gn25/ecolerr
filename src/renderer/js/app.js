@@ -74,11 +74,17 @@
       .map(([k, n]) => `${EC.esc(EC.Engine.PERIOD_BY_KEY[k].label)} : ${n}`)
       .join(' · ');
     const hasData = app.state.students.length > 0 || app.state.settings.subjects.length > 0;
+    const LBL = { sexe: 'Sexe', naissance: 'Date de naissance', lieu: 'Lieu de naissance', parent: 'Parent / Tuteur', tel: 'Téléphone', obs: 'Observations' };
+    const info = rep.info || {};
+    const infoLine = Object.keys(LBL).map((k) => `${LBL[k]} : ${info[k] || 0}/${rep.students}`).join(' · ');
+    const infoEmpty = rep.students > 0 && Object.keys(LBL).every((k) => !info[k]);
+    const infoHtml = `<p class="muted">Informations trouvées — ${EC.esc(infoLine)}${infoEmpty ? '<br><b>Ce fichier ne contient aucune de ces informations (colonnes vides) :</b> vous pourrez les saisir dans « Élèves ».' : ''}</p>`;
     const warn = rep.warnings.length ? `<p><b>Avertissements</b></p><ul>${rep.warnings.map((w) => `<li>${EC.esc(w)}</li>`).join('')}</ul>` : '';
     const ok = await EC.confirm({
       title: 'Importer ce classeur ?',
       html: `<p>Fichier : <b>${EC.esc(r.file)}</b></p>
         <ul><li><b>${rep.students}</b> élève(s)</li><li><b>${rep.subjects}</b> matière(s)</li><li><b>${rep.grades}</b> note(s)${months ? ' — ' + months : ''}</li></ul>
+        ${infoHtml}
         ${warn}
         ${hasData ? '<p><b>Les données actuelles seront remplacées.</b> Une sauvegarde automatique est créée juste avant, vous pourrez la restaurer.</p>' : ''}`,
       confirmText: 'Importer',

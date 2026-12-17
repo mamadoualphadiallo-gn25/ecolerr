@@ -106,3 +106,21 @@ test('notes invalides dans le classeur : ignorées et signalées', { skip }, asy
   assert.equal(state.grades[state.students[0].id].oct[state.settings.subjects[0].id], 12.5);
   assert.ok(report.warnings.some((w) => /invalide/.test(w)));
 });
+
+test('export puis ré-import : sexe, naissance, lieu, parent, téléphone, observations conservés', { skip }, async () => {
+  const { state } = await excel.importWorkbook(SAMPLE);
+  const infos = [
+    { sexe: 'F', naissance: '2013-03-12', lieu: 'Conakry', parent: 'Mamadou Diallo', tel: '0622123456', obs: 'Nouvelle élève' },
+    { sexe: 'M', naissance: '2012-11-05', lieu: 'Labé', parent: 'Fatoumata Bah', tel: '664000111', obs: '' },
+  ];
+  infos.forEach((x, i) => Object.assign(state.students[i], x));
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ecolerr-xl-')), 'export-infos.xlsx');
+  await excel.exportWorkbook(state, out, 'dec');
+  const back = await excel.importWorkbook(out);
+  infos.forEach((x, i) => {
+    for (const k of Object.keys(x)) assert.equal(back.state.students[i][k], x[k], `élève ${i + 1} : ${k}`);
+  });
+  assert.equal(back.report.info.sexe, 2);
+  assert.equal(back.report.info.naissance, 2);
+  assert.equal(back.report.info.matricule, 187);
+});
