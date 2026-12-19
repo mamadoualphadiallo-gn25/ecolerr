@@ -31,14 +31,24 @@
           <div class="grid-cards">
             <div class="card">
               <h2>Importer un classeur Excel</h2>
-              <p class="lead">Reprend les onglets <b>Parametre</b>, <b>Inscription</b> et les mois <b>Octobre → Juin</b> d'un classeur « NOTE… ». Seules les saisies sont lues : tout est recalculé par Ecolerr.</p>
+              <p class="lead">Reprend un classeur « NOTE… » (onglets <b>Parametre</b>, <b>Inscription</b>, mois <b>Octobre → Juin</b>) comme <b>nouvelle classe</b>, dans le cycle de votre choix. Les autres classes ne sont jamais modifiées ; tout est recalculé par Ecolerr.</p>
               <button class="btn primary" id="imp">${EC.icon('upload')} Importer un classeur…</button>
             </div>
             <div class="card">
-              <h2>Exporter vers Excel</h2>
-              <p class="lead">Crée un classeur complet (paramètres, élèves, mois, trimestres, note finale, classement) avec les résultats calculés.</p>
-              <button class="btn" id="exp">${EC.icon('download')} Exporter vers Excel…</button>
+              <h2>Exporter la classe affichée</h2>
+              <p class="lead">Classeur Excel de la classe : paramètres, élèves, périodes de saisie, semestres ou compos, note finale et classement, avec les résultats calculés.</p>
+              <button class="btn" id="exp">${EC.icon('download')} Exporter la classe vers Excel…</button>
             </div>
+          </div>
+
+          <div class="card">
+            <h2>Exporter toute l'école (autre base de données)</h2>
+            <p class="lead">Fichier à plat, facile à envoyer ou à charger dans une autre base : <b>Classes, Matières, Élèves, Notes</b> (une ligne par note) et <b>Résultats</b> (une ligne par élève et par période : moyenne, rang, mention, décision). Excel pour les tableurs et les bases classiques, JSON pour les applications.</p>
+            <div class="row">
+              <button class="btn primary" id="expDbx">${EC.icon('download')} Excel (.xlsx)</button>
+              <button class="btn" id="expDbj">${EC.icon('download')} JSON (.json)</button>
+            </div>
+            <p class="hint">Le fichier contient les données personnelles des élèves : transmettez-le uniquement à des destinataires autorisés.</p>
           </div>
 
           <div class="card">
@@ -66,7 +76,7 @@
             <h2>Emplacement des données</h2>
             <dl class="stat-list" style="grid-template-columns:auto 1fr;text-align:left">
               <dt>Dossier</dt><dd style="text-align:left;font-weight:500;word-break:break-all">${EC.esc(info.dataDir)}</dd>
-              <dt>Contenu actuel</dt><dd style="text-align:left;font-weight:500">${st.students.length} élève(s), ${st.settings.subjects.length} matière(s)</dd>
+              <dt>Contenu actuel</dt><dd style="text-align:left;font-weight:500">${st.classes.length} classe(s), ${st.students.length} élève(s)</dd>
               <dt>Version</dt><dd style="text-align:left;font-weight:500">Ecolerr ${EC.esc(info.version)} — Electron ${EC.esc(info.electron)}</dd>
             </dl>
             <div class="row" style="margin-top:12px">
@@ -79,7 +89,9 @@
         </div>`;
 
       root.querySelector('#imp').addEventListener('click', EC.importExcel);
-      root.querySelector('#exp').addEventListener('click', EC.exportExcel);
+      root.querySelector('#exp').addEventListener('click', () => EC.exportExcel());
+      root.querySelector('#expDbx').addEventListener('click', () => EC.exportSchool('xlsx'));
+      root.querySelector('#expDbj').addEventListener('click', () => EC.exportSchool('json'));
       root.querySelector('#bk').addEventListener('click', EC.backupNow);
       root.querySelector('#bkx').addEventListener('click', async () => {
         await EC.flush();

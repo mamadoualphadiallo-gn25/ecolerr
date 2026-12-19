@@ -1,13 +1,20 @@
 /*
- * Moteur de calcul d'Ecolerr.
+ * Moteur de calcul d'Ecolerr (école entière : maternelle, primaire, collège, lycée).
  *
- * Reproduit à l'identique les règles du classeur Excel « NOTE 6ème » :
- *  - moyenne du mois      = Σ(note × coef) ÷ Σ(coef des matières notées), arrondie à 2 décimales
- *  - moyenne du trimestre = moyenne simple des moyennes mensuelles disponibles
- *  - moyenne annuelle     = moyenne simple des moyennes de trimestre disponibles
- *  - rang                 = ordre décroissant, les ex æquo partagent le rang (le suivant saute)
- *  - mention              = dernière tranche dont le seuil est ≤ moyenne
- *  - décision             = comparaison au seuil de réussite
+ * Règles communes
+ *  - moyenne d'un mois / d'une composition = Σ(note × coef) ÷ Σ(coef)  (ou somme ÷ nombre de matières si
+ *    la pondération est désactivée pour le cycle), arrondie à 2 décimales « à la Excel ».
+ *    Chaque élève doit avoir une note dans TOUTES les matières comptées : sinon pas de moyenne.
+ *  - rang = ordre décroissant, les ex æquo partagent le rang (le suivant saute) ; mention = dernière
+ *    tranche dont le seuil est ≤ moyenne ; décision = comparaison au seuil de réussite.
+ *
+ * Maternelle et primaire : 3 compositions (décembre = compo 1, mars = compo 2, juin = compo 3).
+ *    Note finale = moyenne des moyennes des compositions.
+ *
+ * Collège et lycée : une moyenne par mois (octobre → juin). Janvier = compo 1, juin = compo 2.
+ *    Semestre 1 = (2 × compo 1 + moyenne des mois d'octobre, novembre, décembre) ÷ 3
+ *    Semestre 2 = (2 × compo 2 + moyenne des mois de février, mars, avril, mai) ÷ 3
+ *    Moyenne de fin d'année = (semestre 1 + semestre 2) ÷ 2
  *
  * Module sans dépendance, utilisable dans Node (main, tests) et dans le renderer.
  */
@@ -17,8 +24,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const MAX_STUDENTS = 500;
-  const MAX_SUBJECTS = 12;
+  const MAX_STUDENTS = 500; // par classe
+  const MAX_STUDENTS_TOTAL = 5000; // pour l'école
+  const MAX_CLASSES = 100;
+  const MAX_SUBJECTS = 20; // par cycle
   const MAX_GRADE = 20;
 
   const MONTHS = [
@@ -33,32 +42,64 @@
     { key: 'jun', label: 'Juin' },
   ];
 
-  const TERMS = [
-    { key: 't1', label: 'Trimestre 1', months: ['oct', 'nov', 'dec'] },
-    { key: 't2', label: 'Trimestre 2', months: ['jan', 'fev', 'mar'] },
-    { key: 't3', label: 'Trimestre 3', months: ['avr', 'mai', 'jun'] },
+  /** Les quatre cycles. `model` = méthode de calcul. */
+  const LEVELS = {
+    maternelle: { key: 'maternelle', label: 'Maternelle', model: 'compo3' },
+    primaire: { key: 'primaire', label: 'Primaire', model: 'compo3' },
+    college: { key: 'college', label: 'Collège', model: 'semestres' },
+    lycee: { key: 'lycee', label: 'Lycée', model: 'semestres' },
+  };
+
+  /** Les six « programmes » : chacun a ses classes, ses matières et ses coefficients. */
+  const PROGRAMS = [
+    { id: 'maternelle', level: 'maternelle', label: 'Maternelle', short: 'Maternelle' },
+    { id: 'primaire', level: 'primaire', label: 'Primaire', short: 'Primaire' },
+    { id: 'college', level: 'college', label: 'Collège', short: 'Collège' },
+    { id: 'lycee-sm', level: 'lycee', label: 'Lycée — Sciences mathématiques (SM)', short: 'Lycée SM' },
+    { id: 'lycee-se', level: 'lycee', label: 'Lycée — Sciences expérimentales (SE)', short: 'Lycée SE' },
+    { id: 'lycee-ss', level: 'lycee', label: 'Lycée — Sciences sociales (SS)', short: 'Lycée SS' },
   ];
+  const PROGRAM_BY_ID = Object.fromEntries(PROGRAMS.map((p) => [p.id, p]));
 
-  const FINAL = { key: 'final', label: 'Note Finale' };
+  const monthLabel = (k) => MONTHS.find((m) => m.key === k).label;
 
-  // Même ordre que la liste déroulante de l'onglet « Classement » du classeur.
-  const PERIODS = [
-    { key: 'oct', label: 'Octobre', kind: 'month' },
-    { key: 'nov', label: 'Novembre', kind: 'month' },
-    { key: 'dec', label: 'Décembre', kind: 'month' },
-    { key: 't1', label: 'Trimestre 1', kind: 'term' },
-    { key: 'jan', label: 'Janvier', kind: 'month' },
-    { key: 'fev', label: 'Février', kind: 'month' },
-    { key: 'mar', label: 'Mars', kind: 'month' },
-    { key: 't2', label: 'Trimestre 2', kind: 'term' },
-    { key: 'avr', label: 'Avril', kind: 'month' },
-    { key: 'mai', label: 'Mai', kind: 'month' },
-    { key: 'jun', label: 'Juin', kind: 'month' },
-    { key: 't3', label: 'Trimestre 3', kind: 'term' },
-    { key: 'final', label: 'Note Finale', kind: 'final' },
-  ];
+  const MODELS = {};
 
-  const PERIOD_BY_KEY = Object.fromEntries(PERIODS.map((p) => [p.key, p]));
+  /**
+   * Périodes d'un cycle, dans l'ordre d'affichage.
+   *  - entrées (`entry: true`) : les notes se saisissent (mois ou composition) ;
+   *  - calculées : semestres, note finale (`type` décrit la formule, `cols` les colonnes affichées).
+   */
+  function periodModel(level) {
+    const model = (LEVELS[level] || LEVELS.primaire).model;
+    if (MODELS[model]) return MODELS[model];
+    let periods;
+    if (model === 'compo3') {
+      periods = [
+        { key: 'dec', label: 'Compo 1 — Décembre', short: 'Compo 1', kind: 'compo', entry: true, cols: [] },
+        { key: 'mar', label: 'Compo 2 — Mars', short: 'Compo 2', kind: 'compo', entry: true, cols: [] },
+        { key: 'jun', label: 'Compo 3 — Juin', short: 'Compo 3', kind: 'compo', entry: true, cols: [] },
+        { key: 'final', label: 'Note finale (année)', short: 'Note finale', kind: 'final', type: 'mean', parts: ['dec', 'mar', 'jun'], cols: ['dec', 'mar', 'jun'] },
+      ];
+    } else {
+      const m = (k) => {
+        const extra = k === 'jan' ? ' (Compo 1)' : k === 'jun' ? ' (Compo 2)' : '';
+        return { key: k, label: monthLabel(k) + extra, short: monthLabel(k), kind: 'month', entry: true, cols: [] };
+      };
+      const s1 = { key: 's1', label: 'Semestre 1', short: 'Semestre 1', kind: 'semester', type: 'semester', months: ['oct', 'nov', 'dec'], compo: 'jan', cols: ['oct', 'nov', 'dec', 'jan'] };
+      const s2 = { key: 's2', label: 'Semestre 2', short: 'Semestre 2', kind: 'semester', type: 'semester', months: ['fev', 'mar', 'avr', 'mai'], compo: 'jun', cols: ['fev', 'mar', 'avr', 'mai', 'jun'] };
+      const fin = { key: 'final', label: 'Moyenne de fin d\'année', short: 'Fin d\'année', kind: 'final', type: 'both', parts: ['s1', 's2'], cols: ['s1', 's2'] };
+      periods = ['oct', 'nov', 'dec', 'jan'].map(m).concat([s1], ['fev', 'mar', 'avr', 'mai', 'jun'].map(m), [s2, fin]);
+    }
+    const out = { model, periods, byKey: Object.fromEntries(periods.map((p) => [p.key, p])), entries: periods.filter((p) => p.entry), derived: periods.filter((p) => !p.entry) };
+    MODELS[model] = out;
+    return out;
+  }
+
+  /** Période d'une classe d'un cycle donné, ou undefined. */
+  function periodOf(level, key) {
+    return periodModel(level).byKey[key];
+  }
 
   /** Arrondi « Excel » : moitié vers l'extérieur, insensible aux erreurs binaires (5,425 → 5,43). */
   function round2(x) {
@@ -95,20 +136,35 @@
     });
   }
 
-  /** Moyenne d'un mois pour un élève. `grades` = { [subjectId]: note }. */
-  function monthAverage(grades, subjects) {
+  /**
+   * Moyenne d'un mois (ou d'une composition) pour un élève. `grades` = { [subjectId]: note }.
+   * Toutes les matières comptées (coefficient > 0) doivent avoir une note, sinon pas de moyenne.
+   * `weighted` : pondération par les coefficients (par défaut) ; sinon somme des notes ÷ nombre de matières.
+   */
+  function monthAverage(grades, subjects, weighted) {
     if (!grades) return null;
+    const useCoef = weighted !== false;
     let num = 0;
     let den = 0;
+    let counted = 0;
     for (const sub of subjects) {
-      const v = grades[sub.id];
-      if (!isNum(v)) continue; // case vide = matière non comptée
       const c = isNum(sub.coef) && sub.coef > 0 ? sub.coef : 0;
-      num += v * c;
-      den += c;
+      if (c === 0) continue; // coefficient 0 = matière non comptée
+      const v = grades[sub.id];
+      if (!isNum(v)) return null; // note manquante : moyenne impossible
+      counted++;
+      num += v * (useCoef ? c : 1);
+      den += useCoef ? c : 1;
     }
-    if (den === 0) return null;
+    if (counted === 0 || den === 0) return null;
     return round2(num / den);
+  }
+
+  /** Nombre de notes présentes / attendues pour un élève sur une période de saisie. */
+  function entryProgress(grades, subjects) {
+    const need = subjects.filter((s) => isNum(s.coef) && s.coef > 0);
+    const have = need.filter((s) => grades && isNum(grades[s.id])).length;
+    return { have, need: need.length };
   }
 
   function meanOfAvailable(values) {
@@ -161,12 +217,37 @@
   }
 
   /**
-   * Calcule toutes les périodes pour tous les élèves actifs.
-   * Retourne { list, periods } ; list[i] ↔ periods[key].avgs[i].
+   * Valeur d'une période calculée à partir des valeurs de ses composantes (`get(clé)` → nombre ou null).
+   * Sert à la fois pour les moyennes générales et pour les notes par matière des bulletins.
+   */
+  function evalDerived(def, get) {
+    if (def.type === 'mean') {
+      return meanOfAvailable(def.parts.map(get));
+    }
+    if (def.type === 'semester') {
+      const compo = get(def.compo);
+      const months = def.months.map(get);
+      if (!isNum(compo) || months.some((v) => !isNum(v))) return null; // compo et tous les mois requis
+      const meanMonths = months.reduce((a, b) => a + b, 0) / months.length;
+      return round2((2 * compo + meanMonths) / 3);
+    }
+    if (def.type === 'both') {
+      const v = def.parts.map(get);
+      if (v.some((x) => !isNum(x))) return null;
+      return round2((v[0] + v[1]) / 2);
+    }
+    return null;
+  }
+
+  /**
+   * Calcule toutes les périodes pour tous les élèves actifs d'une classe.
+   * `state` = { settings:{ level, subjects, weighted, threshold, mentions, decisions }, students, grades }.
+   * Retourne { model, list, periods, position } ; list[i] ↔ periods[key].avgs[i].
    */
   function compute(state) {
     const settings = state.settings;
-    const subjects = settings.subjects;
+    const subjects = settings.subjects || [];
+    const model = periodModel(settings.level);
     const names = displayNames(state.students);
     const list = [];
     state.students.forEach((s, i) => {
@@ -174,19 +255,19 @@
     });
 
     const avgsByKey = {};
-    for (const m of MONTHS) {
-      avgsByKey[m.key] = list.map((e) => {
-        const g = state.grades[e.id];
-        return monthAverage(g && g[m.key], subjects);
-      });
+    for (const p of model.periods) {
+      if (p.entry) {
+        avgsByKey[p.key] = list.map((e) => {
+          const g = state.grades[e.id];
+          return monthAverage(g && g[p.key], subjects, settings.weighted);
+        });
+      } else {
+        avgsByKey[p.key] = list.map((_, i) => evalDerived(p, (k) => avgsByKey[k][i]));
+      }
     }
-    for (const t of TERMS) {
-      avgsByKey[t.key] = list.map((_, i) => meanOfAvailable(t.months.map((mk) => avgsByKey[mk][i])));
-    }
-    avgsByKey.final = list.map((_, i) => meanOfAvailable(TERMS.map((t) => avgsByKey[t.key][i])));
 
     const periods = {};
-    for (const p of PERIODS) {
+    for (const p of model.periods) {
       const avgs = avgsByKey[p.key];
       periods[p.key] = {
         key: p.key,
@@ -200,7 +281,7 @@
       };
     }
     const position = new Map(list.map((e, i) => [e.id, i]));
-    return { list, periods, position };
+    return { model, list, periods, position };
   }
 
   /** Résultat d'un élève pour une période. */
@@ -349,26 +430,30 @@
     return mentionFor(value, scale);
   }
 
-  /** Note d'une matière pour une période : mois = note saisie ; trimestre / année = moyenne des périodes qui la composent. */
+  /**
+   * Note d'une matière pour une période : saisie pour un mois / une composition ; pour un semestre ou
+   * l'année, la même formule que la moyenne générale appliquée à la matière.
+   */
   function subjectNote(state, studentId, subjectId, periodKey) {
-    const p = PERIOD_BY_KEY[periodKey];
-    if (p.kind === 'month') {
+    const p = periodModel(state.settings.level).byKey[periodKey];
+    if (!p) return null;
+    if (p.entry) {
       const g = state.grades[studentId];
       const v = g && g[periodKey] && g[periodKey][subjectId];
       return isNum(v) ? v : null;
     }
-    const parts = p.kind === 'term' ? TERMS.find((t) => t.key === periodKey).months : TERMS.map((t) => t.key);
-    return meanOfAvailable(parts.map((k) => subjectNote(state, studentId, subjectId, k)));
+    return evalDerived(p, (k) => subjectNote(state, studentId, subjectId, k));
   }
 
   /**
    * Données d'un bulletin (un élève, une période).
    * La moyenne, le rang, la mention et la décision viennent du calcul officiel ; la colonne « notes »
-   * affiche la note du mois, ou la moyenne de la matière sur le trimestre / l'année.
+   * affiche la note du mois / de la composition, ou la note de la matière calculée pour le semestre / l'année.
    */
   function bulletinData(state, results, studentId, periodKey) {
     const i = results.position.get(studentId);
-    if (i === undefined || !PERIOD_BY_KEY[periodKey]) return null;
+    const per = results.model.byKey[periodKey];
+    if (i === undefined || !per) return null;
     const settings = state.settings;
     const entry = results.list[i];
     const p = results.periods[periodKey];
@@ -398,8 +483,9 @@
       name: entry.name,
       number: entry.number,
       periodKey,
-      periodLabel: PERIOD_BY_KEY[periodKey].label,
-      kind: PERIOD_BY_KEY[periodKey].kind,
+      periodLabel: per.label,
+      kind: per.kind,
+      level: settings.level,
       rows,
       totalCoef,
       totalPoints: round2(totalPoints),
@@ -410,6 +496,35 @@
       mention: has ? p.mentions[i] : '',
       appreciation: has ? appreciationFor(avg, settings.appreciations || settings.mentions) : '',
       decision: has ? p.decisions[i] : '',
+    };
+  }
+
+  /**
+   * Vue d'une classe : ce que le moteur (et les écrans) manipulent. Les élèves et les notes sont ceux de
+   * l'école (mêmes objets, pas de copie) ; les réglages sont ceux de l'école complétés par ceux du cycle.
+   */
+  function classState(state, classId) {
+    const cls = (state.classes || []).find((c) => c.id === classId);
+    if (!cls) return null;
+    const program = (state.programs || []).find((p) => p.id === cls.programId);
+    const meta = PROGRAM_BY_ID[cls.programId];
+    if (!program || !meta) return null;
+    return {
+      classId,
+      cls,
+      program,
+      programMeta: meta,
+      level: meta.level,
+      settings: Object.assign({}, state.settings, {
+        level: meta.level,
+        programId: meta.id,
+        subjects: program.subjects,
+        weighted: program.weighted !== false,
+        classe: cls.name,
+        teacher: cls.teacher || '',
+      }),
+      students: state.students.filter((s) => s.classId === classId),
+      grades: state.grades,
     };
   }
 
@@ -426,18 +541,23 @@
 
   return {
     MAX_STUDENTS,
+    MAX_STUDENTS_TOTAL,
+    MAX_CLASSES,
     MAX_SUBJECTS,
     MAX_GRADE,
     MONTHS,
-    TERMS,
-    FINAL,
-    PERIODS,
-    PERIOD_BY_KEY,
+    LEVELS,
+    PROGRAMS,
+    PROGRAM_BY_ID,
+    periodModel,
+    periodOf,
     round2,
     isNum,
     isActiveStudent,
     displayNames,
     monthAverage,
+    entryProgress,
+    evalDerived,
     meanOfAvailable,
     rankValues,
     rankValuesFast,
@@ -453,5 +573,6 @@
     appreciationFor,
     subjectNote,
     bulletinData,
+    classState,
   };
 });

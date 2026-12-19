@@ -324,7 +324,7 @@ function registerIpc() {
 
   handle('state:replace', (_e, raw, reason) => {
     const next = require('../core/schema').normalizeState(raw);
-    if (current.students.length || current.settings.subjects.length) store.createBackup(current, reason === 'import' ? 'avant-import' : 'avant-restauration');
+    if (require('../core/schema').hasData(current)) store.createBackup(current, reason === 'import' ? 'avant-import' : 'avant-restauration');
     current = store.save(next);
     return { ok: true, state: current };
   });
@@ -380,21 +380,38 @@ function registerIpc() {
       filters: [{ name: 'Classeur Excel', extensions: ['xlsx', 'xlsm'] }],
     });
     if (r.canceled || !r.filePaths[0]) return { ok: true, canceled: true };
-    const { state, report } = await require('./excel').importWorkbook(r.filePaths[0]);
-    return { ok: true, state, report, file: path.basename(r.filePaths[0]) };
+    const { data, report } = await require('./excel').importWorkbook(r.filePaths[0]);
+    return { ok: true, data, report, file: path.basename(r.filePaths[0]) };
   });
 
-  handle('excel:export', async (e, period) => {
-    const s = current.settings;
-    const base = sanitizeFileName(`Ecolerr ${s.classe} ${s.year}`, 'Ecolerr-resultats');
+  handle('excel:export', async (e, opts) => {
+    const o = opts || {};
+    const cs = require('../core/engine').classState(current, String(o.classId || ''));
+    if (!cs) return { ok: false, error: 'Classe introuvable : créez ou choisissez une classe.' };
+    const base = sanitizeFileName(`Ecolerr ${cs.settings.classe} ${cs.settings.year}`, 'Ecolerr-resultats');
     const r = await dialog.showSaveDialog(winOf(e), {
-      title: 'Exporter vers Excel',
+      title: 'Exporter la classe vers Excel',
       defaultPath: path.join(app.getPath('documents'), `${base}.xlsx`),
       filters: [{ name: 'Classeur Excel', extensions: ['xlsx'] }],
     });
     if (r.canceled || !r.filePath) return { ok: true, canceled: true };
-    await require('./excel').exportWorkbook(current, r.filePath, String(period || 'final'));
+    await require('./excel').exportWorkbook(cs, r.filePath, String(o.period || 'final'));
     return { ok: true, file: r.filePath };
+  });
+
+  handle('excel:export-school', async (e, opts) => {
+    const format = opts && opts.format === 'json' ? 'json' : 'xlsx';
+    const school = current.settings.school;
+    const base = sanitizeFileName(`Ecolerr base ${school || 'ecole'} ${current.settings.year}`, 'Ecolerr-base');
+    const r = await dialog.showSaveDialog(winOf(e), {
+      title: "Exporter toute l'école",
+      defaultPath: path.join(app.getPath('documents'), `${base}.${format}`),
+      filters: format === 'json' ? [{ name: 'Fichier JSON', extensions: ['json'] }] : [{ name: 'Classeur Excel', extensions: ['xlsx'] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: true, canceled: true };
+    const ex = require('./excel');
+    const counts = format === 'json' ? ex.exportSchoolJson(current, r.filePath) : await ex.exportSchoolWorkbook(current, r.filePath);
+    return { ok: true, file: r.filePath, counts };
   });
 
   // ---- impression / PDF
@@ -422,7 +439,7 @@ function registerIpc() {
     new Promise((resolve) => {
       const o = opts || {};
       winOf(e).webContents.print(
-        { silent: false, printBackground: true, pageSize: 'A4', margins: { marginType: o.bulletin ? 'none' : 'default' } },
+        { silent: false, printBackground: true, pageSize: 'A4', landscape: !!o.landscape, margins: { marginType: o.bulletin ? 'none' : 'default' } },
         (success, reason) => resolve(success ? { ok: true } : reason === 'cancelled' || reason === 'Print job canceled' ? { ok: true, canceled: true } : { ok: false, error: 'Impression impossible : ' + reason })
       );
     })
@@ -466,7 +483,9 @@ function buildMenu() {
       label: '&Fichier',
       submenu: [
         { label: 'Importer un classeur Excel…', accelerator: 'CmdOrCtrl+O', click: () => send('import-excel') },
-        { label: 'Exporter vers Excel…', accelerator: 'CmdOrCtrl+E', click: () => send('export-excel') },
+        { label: 'Exporter la classe vers Excel…', accelerator: 'CmdOrCtrl+E', click: () => send('export-excel') },
+        { label: "Exporter toute l'école (base de données) — Excel…", click: () => send('export-school-xlsx') },
+        { label: "Exporter toute l'école (base de données) — JSON…", click: () => send('export-school-json') },
         { type: 'separator' },
         { label: 'Enregistrer en PDF…', accelerator: 'CmdOrCtrl+P', click: () => send('print-pdf') },
         { type: 'separator' },

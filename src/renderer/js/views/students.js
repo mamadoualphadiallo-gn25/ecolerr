@@ -45,8 +45,10 @@
 
     add() {
       const st = EC.app.state;
-      if (st.students.length >= E.MAX_STUDENTS) return EC.toast(`Maximum ${E.MAX_STUDENTS} élèves atteint.`, 'error');
-      const s = { id: EC.Schema.uid('e'), matricule: '', nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' };
+      if (!EC.cs()) return EC.toast('Créez d\'abord une classe (Paramètres).', 'error');
+      if (EC.cs().students.length >= E.MAX_STUDENTS) return EC.toast(`Maximum ${E.MAX_STUDENTS} élèves par classe atteint.`, 'error');
+      if (st.students.length >= E.MAX_STUDENTS_TOTAL) return EC.toast(`Maximum ${E.MAX_STUDENTS_TOTAL} élèves dans l'école atteint.`, 'error');
+      const s = { id: EC.Schema.uid('e'), classId: EC.classId(), matricule: '', nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' };
       EC.mutate((x) => x.students.push(s));
       EC.app.ui.filter = '';
       this.render(document.getElementById('view'));
@@ -58,20 +60,28 @@
     },
 
     async sort() {
-      if (!EC.app.state.students.length) return;
+      if (!EC.cs() || !EC.cs().students.length) return;
       const ok = await EC.confirm({
-        title: 'Trier les élèves par ordre alphabétique ?',
+        title: 'Trier les élèves de cette classe par ordre alphabétique ?',
         message: 'Les numéros (N°) seront renumérotés. Les notes restent associées à chaque élève.',
         confirmText: 'Trier',
       });
       if (!ok) return;
-      EC.mutate((x) => x.students.sort((a, b) => EC.normName(a.nom + ' ' + a.prenom).localeCompare(EC.normName(b.nom + ' ' + b.prenom), 'fr')));
+      const classId = EC.classId();
+      EC.mutate((x) => {
+        // Seuls les élèves de cette classe sont triés ; ils gardent leurs places dans la liste de l'école.
+        const slots = [];
+        x.students.forEach((e, i) => e.classId === classId && slots.push(i));
+        const sorted = slots.map((i) => x.students[i]).sort((a, b) => EC.normName(a.nom + ' ' + a.prenom).localeCompare(EC.normName(b.nom + ' ' + b.prenom), 'fr'));
+        slots.forEach((i, k) => (x.students[i] = sorted[k]));
+      });
       this.render(document.getElementById('view'));
       EC.toast('Élèves triés par nom.', 'ok');
     },
 
     render(root) {
-      const st = EC.app.state;
+      if (EC.needClass(root)) return;
+      const list = EC.cs().students;
       const dups = duplicateMatricules();
       root.innerHTML = `
         <div class="toolbar no-print">
@@ -86,8 +96,8 @@
               <th style="min-width:150px">Naissance</th><th style="min-width:150px">Lieu de naissance</th><th style="min-width:170px">Parent / Tuteur</th><th style="min-width:130px">Téléphone</th><th style="min-width:200px">Observations</th><th style="width:50px"></th>
             </tr></thead>
             <tbody>${
-              st.students.length
-                ? st.students.map((s, i) => rowHtml(s, i, s.matricule.trim() && dups.has(s.matricule.trim()))).join('')
+              list.length
+                ? list.map((s, i) => rowHtml(s, i, s.matricule.trim() && dups.has(s.matricule.trim()))).join('')
                 : `<tr><td colspan="11" class="empty-row">Aucun élève inscrit. Cliquez sur « Ajouter un élève » ou collez une liste depuis Excel.</td></tr>`
             }</tbody>
           </table>
@@ -100,13 +110,13 @@
         EC.app.ui.filter = q.value;
         let shown = 0;
         body.querySelectorAll('tr[data-sid]').forEach((tr) => {
-          const s = EC.app.state.students.find((x) => x.id === tr.dataset.sid);
+          const s = list.find((x) => x.id === tr.dataset.sid);
           const hay = EC.normName(`${s.matricule} ${s.nom} ${s.prenom}`);
           const vis = !f || hay.includes(f);
           tr.hidden = !vis;
           if (vis) shown++;
         });
-        root.querySelector('#count').textContent = `${shown} affiché(s) · ${EC.app.state.students.length} / ${E.MAX_STUDENTS}`;
+        root.querySelector('#count').textContent = `${shown} affiché(s) · ${list.length} / ${E.MAX_STUDENTS}`;
       };
       q.addEventListener('input', applyFilter);
       applyFilter();
@@ -165,19 +175,24 @@
         const f0 = FIELDS.indexOf(el.dataset.f);
         let added = 0;
         let skipped = 0;
+        const classId = EC.classId();
         EC.mutate((x) => {
-          let idx = x.students.findIndex((s) => s.id === startId);
+          // On travaille sur les élèves de la classe, dans leur ordre ; les nouveaux sont ajoutés à la suite.
+          const mine = x.students.filter((s) => s.classId === classId);
+          let idx = mine.findIndex((s) => s.id === startId);
           rows.forEach((cols) => {
-            if (idx >= x.students.length) {
-              if (x.students.length >= E.MAX_STUDENTS) {
+            if (idx >= mine.length) {
+              if (mine.length >= E.MAX_STUDENTS || x.students.length >= E.MAX_STUDENTS_TOTAL) {
                 skipped++;
                 idx++;
                 return;
               }
-              x.students.push({ id: EC.Schema.uid('e'), matricule: '', nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' });
+              const fresh = { id: EC.Schema.uid('e'), classId, matricule: '', nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' };
+              x.students.push(fresh);
+              mine.push(fresh);
               added++;
             }
-            const s = x.students[idx];
+            const s = mine[idx];
             cols.forEach((c, j) => {
               const f = FIELDS[f0 + j];
               if (!f) return;
@@ -192,7 +207,7 @@
           });
         });
         this.render(document.getElementById('view'));
-        EC.toast(`${rows.length - skipped} ligne(s) collée(s)${added ? `, dont ${added} nouvel(le)(s) élève(s)` : ''}.` + (skipped ? ` ${skipped} ignorée(s) : maximum ${E.MAX_STUDENTS} élèves.` : ''), skipped ? 'error' : 'ok');
+        EC.toast(`${rows.length - skipped} ligne(s) collée(s)${added ? `, dont ${added} nouvel(le)(s) élève(s)` : ''}.` + (skipped ? ` ${skipped} ignorée(s) : maximum ${E.MAX_STUDENTS} élèves par classe.` : ''), skipped ? 'error' : 'ok');
       });
     },
   };

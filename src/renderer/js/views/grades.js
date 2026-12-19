@@ -9,9 +9,12 @@
 
   function cur() {
     const ui = EC.app.ui;
-    if (!ui.month || !E.MONTHS.some((m) => m.key === ui.month)) ui.month = EC.defaultMonth();
+    const m = EC.model();
+    if (!ui.month || !m || !m.byKey[ui.month] || !m.byKey[ui.month].entry) ui.month = EC.defaultMonth();
     return ui.month;
   }
+
+  const labelOf = (key) => EC.model().byKey[key].label;
 
   /** Les saisies tolèrent une virgule ou un point en fin de frappe (« 12, » avant « 12,5 »). */
   function parseLive(text) {
@@ -26,7 +29,7 @@
 
   /** Met à jour moyennes, rangs, mentions, décisions et pied de tableau pour le mois affiché. */
   function refresh(month) {
-    const st = EC.app.state;
+    const st = EC.cs();
     const res = EC.compute();
     const p = res.periods[month];
     res.list.forEach((e, i) => {
@@ -34,8 +37,11 @@
       if (!r) return;
       const avg = p.avgs[i];
       const has = E.isNum(avg);
-      r.avg.textContent = has ? EC.fmt(avg) : '';
-      r.avg.className = 'avg ' + (has ? E.gradeBand(avg, st.settings) : '');
+      // Moyenne vide tant que toutes les matières ne sont pas notées : on montre l'avancement (ex. 3/7).
+      const prog = has ? null : E.entryProgress(EC.app.state.grades[e.id] && EC.app.state.grades[e.id][month], st.settings.subjects);
+      r.avg.textContent = has ? EC.fmt(avg) : prog.have > 0 ? `${prog.have}/${prog.need}` : '';
+      r.avg.title = has || !prog.have ? '' : `Notes saisies : ${prog.have} sur ${prog.need}. La moyenne apparaît quand toutes les matières sont notées.`;
+      r.avg.className = 'avg ' + (has ? E.gradeBand(avg, st.settings) : prog && prog.have > 0 ? 'incomplete' : '');
       r.rank.textContent = has ? p.ranks[i] : '';
       r.mention.textContent = has ? p.mentions[i] : '';
       r.mention.className = 't ' + (has ? E.gradeBand(avg, st.settings) : '');
@@ -62,18 +68,23 @@
       return `<button class="btn" data-act="pdf">${EC.icon('print')} Enregistrer en PDF</button>`;
     },
     bindActions(box) {
-      box.querySelector('[data-act="pdf"]').addEventListener('click', () => EC.printPdf('Notes ' + E.MONTHS.find((m) => m.key === cur()).label, true));
+      box.querySelector('[data-act="pdf"]').addEventListener('click', () => {
+        if (!EC.cs()) return;
+        EC.printPdf(`Notes ${EC.cs().settings.classe} ${labelOf(cur())}`, true);
+      });
     },
     landscape: true,
 
     render(root) {
-      const st = EC.app.state;
+      if (EC.needClass(root)) return;
+      const st = EC.cs();
+      const model = EC.model();
       const subjects = st.settings.subjects;
       const students = EC.activeStudents();
 
       if (!subjects.length || !students.length) {
         root.innerHTML = `<div class="card empty"><h2>${!subjects.length ? 'Aucune matière définie' : 'Aucun élève inscrit'}</h2>
-          <p>${!subjects.length ? 'Définissez les matières et leurs coefficients avant de saisir des notes.' : 'Inscrivez d\'abord les élèves de la classe.'}</p>
+          <p>${!subjects.length ? `Définissez les matières et leurs coefficients du cycle « ${EC.esc(st.programMeta.label)} » avant de saisir des notes.` : 'Inscrivez d\'abord les élèves de la classe.'}</p>
           <div class="row">${!subjects.length ? '<button class="btn primary" data-go="settings">Ouvrir les paramètres</button>' : ''}${!students.length ? '<button class="btn primary" data-go="students">Inscrire des élèves</button>' : ''}</div></div>`;
         root.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => EC.go(b.dataset.go)));
         return;
@@ -81,21 +92,21 @@
 
       const names = new Map(EC.compute().list.map((e) => [e.id, e.name]));
       const month = cur();
-      const monthLabel = E.MONTHS.find((m) => m.key === month).label;
+      const monthLabel = labelOf(month);
       rows = new Map();
       footCells = new Map();
 
       root.innerHTML = `
-        <div class="print-title"><h2>Notes du mois de ${EC.esc(monthLabel)}</h2><p>${EC.esc(EC.contextLine())}</p></div>
+        <div class="print-title"><h2>Notes — ${EC.esc(monthLabel)}</h2><p>${EC.esc(EC.contextLine())}</p></div>
         <div class="toolbar no-print">
-          <div class="tabs" role="tablist">${E.MONTHS.map((m) => {
+          <div class="tabs" role="tablist">${model.entries.map((m) => {
             const f = EC.monthFill(m.key);
-            return `<button class="tab" role="tab" data-month="${m.key}" aria-selected="${m.key === month}"><span class="dot ${f >= 1 ? 'full' : f > 0 ? 'some' : ''}"></span>${EC.esc(m.label)}</button>`;
+            return `<button class="tab" role="tab" data-month="${m.key}" aria-selected="${m.key === month}"><span class="dot ${f >= 1 ? 'full' : f > 0 ? 'some' : ''}"></span>${EC.esc(model.model === 'compo3' ? m.label : m.short + (m.key === 'jan' ? ' · Compo 1' : m.key === 'jun' ? ' · Compo 2' : ''))}</button>`;
           }).join('')}</div>
           <input type="search" id="q" placeholder="Rechercher un élève…" style="min-width:220px">
         </div>
         <div class="row no-print" style="margin-bottom:8px"><span id="summary"></span><span class="spacer"></span>
-          <span class="hint">Cases jaunes = à saisir · Case vide = matière non comptée (saisir 0 pour un zéro) · Entrée ou ↓ : élève suivant · Ctrl+V : coller un bloc depuis Excel</span></div>
+          <span class="hint">Chaque élève doit avoir une note dans toutes les matières pour obtenir sa moyenne (saisir 0 pour un zéro) · Entrée ou ↓ : élève suivant · Ctrl+V : coller un bloc depuis Excel</span></div>
         <div class="table-wrap fill">
           <table id="grid">
             <thead><tr>

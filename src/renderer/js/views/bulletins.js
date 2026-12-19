@@ -13,7 +13,7 @@
   /** Bulletins à produire selon les options choisies. */
   function selection() {
     const ui = EC.app.ui.bl;
-    const st = EC.app.state;
+    const st = EC.cs();
     const res = EC.compute();
     let ids;
     if (ui.mode === 'one') ids = ui.studentId && res.position.has(ui.studentId) ? [ui.studentId] : [];
@@ -54,8 +54,8 @@
         });
         if (!ok) return;
       }
-      const label = E.PERIOD_BY_KEY[ui.period].label;
-      const s = EC.app.state.settings;
+      const label = EC.model().byKey[ui.period].label;
+      const s = EC.cs().settings;
       const title = items.length === 1 ? `Bulletin ${items[0].name} ${label}` : `Bulletins ${s.classe} ${label}`;
       const html = items.map((d) => EC.bulletinHtml(d, { date: ui.date, stamp: ui.stamp })).join('');
       EC.toast(items.length > 1 ? 'Préparation de ' + items.length + ' bulletins…' : 'Préparation du bulletin…');
@@ -66,8 +66,10 @@
     },
 
     render(root) {
+      if (EC.needClass(root)) return;
       const app = EC.app;
-      const st = app.state;
+      const st = EC.cs();
+      const model = EC.model();
       const res = EC.compute();
       if (!app.ui.bl) {
         app.ui.bl = { mode: 'one', period: EC.defaultPeriod(), studentId: null, order: 'list', includeEmpty: false, date: today(), stamp: true };
@@ -81,7 +83,7 @@
       }
       if (!ui.studentId || !res.position.has(ui.studentId)) ui.studentId = res.list[0].id;
       EC.injectBulletinImages();
-      const b = st.settings.bulletin;
+      const b = EC.app.state.settings.bulletin;
       const hasStamp = !!(b.cachet || b.signature);
       const items = selection();
       const idx = res.position.get(ui.studentId);
@@ -90,7 +92,7 @@
         <div class="card no-print" style="margin-bottom:14px">
           <div class="row" style="gap:18px;align-items:flex-end">
             <label class="field"><span>Période du bulletin</span>
-              <select id="blPeriod">${E.PERIODS.map((p) => `<option value="${p.key}" ${p.key === ui.period ? 'selected' : ''}>${EC.esc(p.label)}</option>`).join('')}</select></label>
+              <select id="blPeriod">${model.periods.map((p) => `<option value="${p.key}" ${p.key === ui.period ? 'selected' : ''}>${EC.esc(p.label)}</option>`).join('')}</select></label>
             <div class="field"><span>Imprimer</span>
               <div class="tabs" role="tablist"><button class="tab" role="tab" data-mode="one" aria-selected="${ui.mode === 'one'}">Un seul élève</button><button class="tab" role="tab" data-mode="all" aria-selected="${ui.mode === 'all'}">Toute la classe</button></div></div>
             ${
@@ -109,7 +111,7 @@
             ${items.length} bulletin(s) à produire — un par page A4.
             ${!hasStamp ? 'Cachet, signature, logo et en-tête officiel se règlent dans <a href="#" id="toSettings">Paramètres</a>.' : ''}
             ${ui.mode === 'all' && !ui.includeEmpty ? 'Les élèves sans moyenne pour cette période sont ignorés.' : ''}
-            ${E.PERIOD_BY_KEY[ui.period].kind !== 'month' ? ' Pour un trimestre ou l\'année, la colonne « Notes » affiche la moyenne de chaque matière sur la période.' : ''}
+            ${!model.byKey[ui.period].entry ? ' Pour un semestre ou l\'année, la colonne « Notes » affiche la note de chaque matière calculée avec la même formule que la moyenne générale.' : ''}
           </p>
         </div>
         <div class="bl-preview">

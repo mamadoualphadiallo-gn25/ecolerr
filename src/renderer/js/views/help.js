@@ -13,20 +13,25 @@
           <h2>Guide d'utilisation</h2>
           <h3>Les étapes</h3>
           <ol>
-            <li><b>Paramètres</b> — école, classe, année, matières (12 maximum) et coefficients, seuil de réussite, mentions.</li>
-            <li><b>Élèves</b> — un élève par ligne (500 maximum). Vous pouvez coller une liste copiée depuis Excel.</li>
-            <li><b>Saisie des notes</b> — choisissez le mois (octobre → juin) et saisissez les notes sur 20. Moyenne, rang, mention et décision se calculent en direct.</li>
-            <li><b>Trimestres et année</b> — rien à saisir : tout est calculé à partir des mois.</li>
-            <li><b>Classement</b> — choisissez une période : ordre de mérite et statistiques de la classe.</li>
+            <li><b>Paramètres</b> — nom de l'école et année. Choisissez un <b>cycle</b> (maternelle, primaire, collège, lycée SM / SE / SS) : ajoutez ses <b>classes</b> et ses <b>matières avec coefficients</b>. Les matières d'un cycle s'appliquent automatiquement à toutes ses classes.</li>
+            <li><b>Choisir la classe</b> — le sélecteur « Classe » en haut du menu de gauche change la classe de tous les écrans.</li>
+            <li><b>Élèves</b> — un élève par ligne (500 maximum par classe). Vous pouvez coller une liste copiée depuis Excel.</li>
+            <li><b>Saisie des notes</b> — maternelle et primaire : 3 compositions (décembre, mars, juin). Collège et lycée : un onglet par mois, d'octobre à juin. Les notes sont sur 20. Un chiffre « 5/7 » dans la colonne Moyenne indique des notes manquantes : <b>chaque élève doit avoir une note dans chaque matière</b> pour avoir une moyenne.</li>
+            <li><b>Résultats</b> — maternelle/primaire : compositions et note finale ; collège/lycée : semestre 1, semestre 2 et moyenne de fin d'année. Rien à saisir, tout est calculé. Boutons <i>Imprimer</i>, <i>PDF</i> et <i>Excel</i>.</li>
+            <li><b>Classement</b> — ordre de mérite pour n'importe quelle période (chaque mois, composition, semestre, fin d'année), à imprimer ou exporter.</li>
             <li><b>Fiche élève</b> — tous les résultats d'un élève sur une page, à enregistrer en PDF.</li>
-            <li><b>Bulletins de notes</b> — bulletin officiel d'un mois, d'un trimestre ou de l'année. Choisissez « Un seul élève » ou « Toute la classe » (un bulletin par page A4), puis <i>Imprimer</i> ou <i>Enregistrer en PDF</i>. Enregistrer en PDF permet de vérifier les pages avant impression.</li>
-            <li><b>Paramètres → Bulletin de notes</b> — IRE, DEP/DCE, devise, ville, titre du signataire, couleur du tableau, <b>logo</b>, <b>cachet</b> et <b>signature</b> (images PNG/JPEG ; le fond blanc devient transparent à l'impression). Les appréciations par note se règlent aussi dans Paramètres.</li>
+            <li><b>Bulletins de notes</b> — choisissez la période (mois, composition, semestre ou fin d'année), puis « Un seul élève » ou « Toute la classe » (un bulletin par page A4), et <i>Imprimer</i> ou <i>Enregistrer en PDF</i>.</li>
+            <li><b>Paramètres → Bulletin de notes</b> — IRE, DEP/DCE, devise, ville, titre du signataire, couleur du tableau, <b>logo</b>, <b>cachet</b> et <b>signature</b>.</li>
+            <li><b>Données et sauvegardes</b> — importer un classeur Excel comme nouvelle classe, exporter une classe, et <b>exporter toute l'école</b> (Excel ou JSON) pour l'envoyer à une autre base de données.</li>
           </ol>
           <h3>Règles de calcul</h3>
           <ul>
-            <li><b>Moyenne du mois</b> = Σ(note × coefficient) ÷ Σ(coefficients des matières <i>notées</i>), arrondie à 2 décimales. Case vide = matière non comptée ; saisissez <b>0</b> pour un zéro.</li>
-            <li><b>Moyenne du trimestre</b> = moyenne simple des moyennes mensuelles disponibles (un mois sans note est ignoré).</li>
-            <li><b>Moyenne annuelle</b> = moyenne simple des moyennes des trimestres disponibles.</li>
+            <li><b>Maternelle et primaire</b> — Compo 1 = décembre, Compo 2 = mars, Compo 3 = juin. Moyenne d'une compo = somme des notes ÷ nombre de matières. Note finale = somme des moyennes des compos ÷ nombre de compos.</li>
+            <li><b>Collège et lycée</b> — Moyenne du mois = somme des notes ÷ nombre de matières. Janvier = Compo 1, juin = Compo 2.
+              <br><b>Semestre 1</b> = (2 × Compo 1 + moyenne des mois octobre, novembre, décembre) ÷ 3.
+              <br><b>Semestre 2</b> = (2 × Compo 2 + moyenne des mois février, mars, avril, mai) ÷ 3. « Moyenne des mois » = la moyenne des moyennes mensuelles ; sans cela le résultat dépasserait 20.
+              <br><b>Fin d'année</b> = (semestre 1 + semestre 2) ÷ 2.</li>
+            <li><b>Coefficients</b> — par défaut, les notes sont multipliées par le coefficient de la matière (somme pondérée ÷ somme des coefficients). Dans Paramètres, décochez « Pondérer par les coefficients » pour un calcul simple (somme ÷ nombre de matières) ; c'est identique quand tous les coefficients valent 1. Un coefficient 0 retire la matière du calcul.</li>
             <li><b>Rang</b> : ordre décroissant ; deux élèves à égalité ont le même rang et le suivant saute un rang.</li>
             <li><b>Mention</b> : selon le tableau des mentions (Paramètres). <b>Décision</b> : selon le seuil de réussite (actuellement <b>${EC.fmtGrade(t.threshold)}/20</b>).</li>
           </ul>

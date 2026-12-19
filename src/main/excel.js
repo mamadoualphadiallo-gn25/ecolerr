@@ -2,16 +2,19 @@
 /*
  * Import / export Excel.
  *
- *  - Import : lit le classeur « NOTE … » d'origine (onglets Parametre, Inscription, Octobre → Juin).
- *    Les formules ne sont pas lues : seules les saisies (cases jaunes) sont reprises, Ecolerr
- *    recalcule tout lui-même.
- *  - Export : écrit un classeur de même structure (Parametre, Inscription, mois, trimestres,
- *    Note Finale, Classement) avec les résultats calculés, ré-importable par Ecolerr.
+ *  - Import : lit un classeur « NOTE … » (onglets Parametre, Inscription, Octobre → Juin). Les formules
+ *    ne sont pas lues : seules les saisies sont reprises, Ecolerr recalcule tout lui-même. Le résultat
+ *    est ajouté à l'école comme NOUVELLE classe (voir Schema.addImportedClass).
+ *  - Export d'une classe : classeur de même structure (Parametre, Inscription, périodes de saisie,
+ *    semestres ou compos, Note Finale, Classement) avec les résultats calculés, ré-importable.
+ *  - Export de l'école : tables à plat pour une autre base de données (Excel ou JSON).
  */
 const ExcelJS = require('exceljs');
 const Engine = require('../core/engine');
 const Schema = require('../core/schema');
 const Info = require('../core/studentinfo');
+const DbExport = require('../core/dbexport');
+const fs = require('node:fs');
 
 const MONTH_SHEETS = {
   oct: 'octobre',
@@ -150,7 +153,8 @@ function parseParametres(ws, warnings) {
 
 /**
  * Importe un classeur Excel.
- * @returns {Promise<{state:object, report:{students:number, subjects:number, grades:number, byMonth:object, warnings:string[]}}>}
+ * @returns {Promise<{data:object, report:{students:number, subjects:number, grades:number, byMonth:object, info:object, warnings:string[]}}>}
+ * `data` est ajouté à l'école par Schema.addImportedClass.
  */
 async function importWorkbook(file) {
   const wb = new ExcelJS.Workbook();
@@ -182,7 +186,6 @@ async function importWorkbook(file) {
 
   const subjects = slots.map((s) => ({ id: Schema.uid('m'), name: s.name, coef: s.coef }));
   const subjectIdBySlot = new Map(slots.map((s, i) => [s.slot, subjects[i].id]));
-  settings.subjects = subjects;
 
   // --- élèves ---
   // Ligne d'en-tête : la première ligne qui contient au moins « nom » et une autre colonne reconnue.
@@ -224,7 +227,7 @@ async function importWorkbook(file) {
       break;
     }
     const s = {
-      id: Schema.uid('e'),
+      ref: Schema.uid('e'),
       matricule: text(cellValue(wsIns.getCell(r, cMat))),
       nom,
       prenom,
@@ -236,7 +239,7 @@ async function importWorkbook(file) {
       obs: text(cellValue(wsIns.getCell(r, cObs))),
     };
     students.push(s);
-    studentAtOffset.set(r - insHeader, s.id);
+    studentAtOffset.set(r - insHeader, s.ref);
   }
 
   // --- notes ---
@@ -277,11 +280,15 @@ async function importWorkbook(file) {
   const info = {};
   for (const f of ['matricule', 'sexe', 'naissance', 'lieu', 'parent', 'tel', 'obs']) info[f] = students.filter((x) => x[f]).length;
 
-  const state = Schema.normalizeState({ version: Schema.SCHEMA_VERSION, settings, students, grades, ui: { theme: 'system' } });
-  return {
-    state,
-    report: { students: students.length, subjects: subjects.length, grades: total, byMonth, info, warnings },
+  const data = {
+    settings: { school: settings.school, year: settings.year, threshold: settings.threshold, decisions: settings.decisions, mentions: settings.mentions, appreciations: settings.appreciations },
+    className: settings.classe || '',
+    teacher: settings.teacher || '',
+    subjects,
+    students,
+    grades,
   };
+  return { data, report: { students: students.length, subjects: subjects.length, grades: total, byMonth, info, warnings } };
 }
 
 // ======================= EXPORT =======================
@@ -328,10 +335,19 @@ function tint(cell, avg, settings) {
   if (f) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: f } };
 }
 
-/** Exporte tout le classeur (valeurs calculées) vers `file`. `rankingPeriod` = période du onglet Classement. */
-async function exportWorkbook(state, file, rankingPeriod) {
-  const settings = state.settings;
-  const results = Engine.compute(state);
+const SUMMARY_SHEET = { s1: 'Semestre 1', s2: 'Semestre 2', final: 'Note Finale' };
+
+/**
+ * Exporte la classe `cs` (vue de classe du moteur : Engine.classState) vers `file`.
+ * `rankingPeriod` = période de l'onglet Classement.
+ */
+async function exportWorkbook(cs, file, rankingPeriod) {
+  const settings = cs.settings;
+  const model = Engine.periodModel(cs.level);
+  const results = Engine.compute(cs);
+  const students = cs.students;
+  const subjects = settings.subjects;
+  const nSub = subjects.length;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Ecolerr';
   wb.created = new Date();
@@ -350,25 +366,29 @@ async function exportWorkbook(state, file, rankingPeriod) {
   put(4, 'Classe', settings.classe);
   put(5, 'Année scolaire', settings.year);
   put(6, 'Titulaire de la classe', settings.teacher);
-  put(8, 'MATIÈRES ET COEFFICIENTS (12 maximum)');
-  put(9, 'Matière', 'Coefficient');
-  styleHeader(wp.getRow(9));
-  for (let k = 0; k < Engine.MAX_SUBJECTS; k++) {
-    const s = settings.subjects[k];
-    put(10 + k, s ? s.name : null, s ? s.coef : null);
-  }
-  put(22, 'Total des coefficients', settings.subjects.reduce((a, s) => a + s.coef, 0));
-  put(24, 'RÈGLES DE DÉCISION');
-  put(25, 'Seuil de réussite (moyenne /20)', settings.threshold);
-  put(26, 'Décision mois / trimestre si moyenne ≥ seuil', settings.decisions.periodPass);
-  put(27, 'Décision mois / trimestre si moyenne < seuil', settings.decisions.periodFail);
-  put(28, 'Décision annuelle si moyenne ≥ seuil', settings.decisions.annualPass);
-  put(29, 'Décision annuelle si moyenne < seuil', settings.decisions.annualFail);
-  put(31, 'MENTIONS (seuils par ordre croissant)');
-  put(32, 'Mention', 'À partir de la moyenne');
-  styleHeader(wp.getRow(32));
-  settings.mentions.forEach((m, i) => put(33 + i, m.label, m.min));
-  [1, 8, 24, 31].forEach((r) => (wp.getCell(r, 1).font = { bold: true, color: { argb: COLORS.title } }));
+  put(7, 'Cycle', cs.programMeta.label);
+  put(8, 'Moyenne pondérée par les coefficients', settings.weighted ? 'oui' : 'non');
+  put(10, `MATIÈRES ET COEFFICIENTS (${Engine.MAX_SUBJECTS} maximum)`);
+  put(11, 'Matière', 'Coefficient');
+  styleHeader(wp.getRow(11));
+  subjects.forEach((s, k) => put(12 + k, s.name, s.coef));
+  let r = 12 + nSub;
+  put(r, 'Total des coefficients', subjects.reduce((a, x) => a + x.coef, 0));
+  r += 2;
+  put(r, 'RÈGLES DE DÉCISION');
+  const ruleTitle = r;
+  put(r + 1, 'Seuil de réussite (moyenne /20)', settings.threshold);
+  put(r + 2, 'Décision mois / compo / semestre si moyenne ≥ seuil', settings.decisions.periodPass);
+  put(r + 3, 'Décision mois / compo / semestre si moyenne < seuil', settings.decisions.periodFail);
+  put(r + 4, 'Décision annuelle si moyenne ≥ seuil', settings.decisions.annualPass);
+  put(r + 5, 'Décision annuelle si moyenne < seuil', settings.decisions.annualFail);
+  r += 7;
+  put(r, 'MENTIONS (seuils par ordre croissant)');
+  const menTitle = r;
+  put(r + 1, 'Mention', 'À partir de la moyenne');
+  styleHeader(wp.getRow(r + 1));
+  settings.mentions.forEach((m, i) => put(r + 2 + i, m.label, m.min));
+  [1, 10, ruleTitle, menTitle].forEach((row) => (wp.getCell(row, 1).font = { bold: true, color: { argb: COLORS.title } }));
 
   // --- Inscription ---
   const wi = wb.addWorksheet('Inscription', { views: [{ state: 'frozen', ySplit: 5 }] });
@@ -377,7 +397,7 @@ async function exportWorkbook(state, file, rankingPeriod) {
   wi.getRow(5).values = insHead;
   styleHeader(wi.getRow(5));
   [6, 14, 22, 22, 11, 16, 20, 24, 18, 30].forEach((w, i) => (wi.getColumn(i + 1).width = w));
-  state.students.forEach((s, i) => {
+  students.forEach((s, i) => {
     const row = wi.getRow(6 + i);
     row.values = [i + 1, s.matricule, s.nom, s.prenom, s.sexe, Info.isoToDate(s.naissance) || s.naissance, s.lieu, s.parent, s.tel, s.obs];
     row.getCell(6).numFmt = 'dd/mm/yyyy';
@@ -388,56 +408,50 @@ async function exportWorkbook(state, file, rankingPeriod) {
 
   const identity = (s, i) => [i + 1, s.matricule, s.nom, s.prenom, s.sexe];
   const identityWidths = [6, 14, 22, 22, 8];
+  const monthName = (k) => Engine.MONTHS.find((m) => m.key === k).label;
 
-  // --- Mois ---
-  for (const m of Engine.MONTHS) {
-    const ws = wb.addWorksheet(m.label, { views: [{ state: 'frozen', xSplit: 4, ySplit: 5 }] });
-    addTitle(ws, `NOTES DU MOIS DE ${m.label.toUpperCase()}`, sub);
-    const head = ['N°', 'Matricule', 'Nom', 'Prénom', 'Sexe'];
-    for (let k = 0; k < Engine.MAX_SUBJECTS; k++) head.push(settings.subjects[k] ? settings.subjects[k].name : '');
-    head.push('Moyenne /20', 'Rang', 'Mention', 'Décision');
+  // --- Périodes de saisie (mois ou compositions) ---
+  for (const per of model.entries) {
+    const ws = wb.addWorksheet(monthName(per.key), { views: [{ state: 'frozen', xSplit: 4, ySplit: 5 }] });
+    addTitle(ws, per.kind === 'compo' ? `${per.label.toUpperCase()}` : `NOTES DU MOIS DE ${monthName(per.key).toUpperCase()}${per.key === 'jan' ? ' (COMPO 1)' : per.key === 'jun' ? ' (COMPO 2)' : ''}`, sub);
+    const head = ['N°', 'Matricule', 'Nom', 'Prénom', 'Sexe', ...subjects.map((x) => x.name), 'Moyenne /20', 'Rang', 'Mention', 'Décision'];
     ws.getRow(5).values = head;
     styleHeader(ws.getRow(5));
     identityWidths.forEach((w, i) => (ws.getColumn(i + 1).width = w));
-    for (let k = 0; k < Engine.MAX_SUBJECTS; k++) ws.getColumn(6 + k).width = 13;
-    ws.getColumn(18).width = 12;
-    ws.getColumn(19).width = 7;
-    ws.getColumn(20).width = 14;
-    ws.getColumn(21).width = 26;
-    const p = results.periods[m.key];
-    state.students.forEach((s, i) => {
+    for (let k = 0; k < nSub; k++) ws.getColumn(6 + k).width = 13;
+    const c0 = 6 + nSub;
+    [12, 7, 14, 26].forEach((w, i) => (ws.getColumn(c0 + i).width = w));
+    const p = results.periods[per.key];
+    students.forEach((s, i) => {
       const row = ws.getRow(6 + i);
       const vals = identity(s, i);
-      const g = (state.grades[s.id] && state.grades[s.id][m.key]) || {};
-      for (let k = 0; k < Engine.MAX_SUBJECTS; k++) {
-        const subj = settings.subjects[k];
-        vals.push(subj && Engine.isNum(g[subj.id]) ? g[subj.id] : null);
-      }
+      const g = (cs.grades[s.id] && cs.grades[s.id][per.key]) || {};
+      subjects.forEach((x) => vals.push(Engine.isNum(g[x.id]) ? g[x.id] : null));
       const ri = results.position.get(s.id);
       const has = ri !== undefined && Engine.isNum(p.avgs[ri]);
       vals.push(has ? p.avgs[ri] : null, has ? p.ranks[ri] : null, has ? p.mentions[ri] : null, has ? p.decisions[ri] : null);
       row.values = vals;
       if (has) {
-        row.getCell(18).numFmt = '0.00';
-        tint(row.getCell(18), p.avgs[ri], settings);
+        row.getCell(c0).numFmt = '0.00';
+        tint(row.getCell(c0), p.avgs[ri], settings);
       }
     });
   }
 
-  // --- Trimestres + Note finale ---
-  const summarySheet = (name, title, headCols, keys, resultKey) => {
-    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', xSplit: 4, ySplit: 5 }] });
-    addTitle(ws, title, sub);
+  // --- Semestres / note finale ---
+  for (const per of model.derived) {
+    const keys = per.cols;
+    const ws = wb.addWorksheet(SUMMARY_SHEET[per.key] || per.short, { views: [{ state: 'frozen', xSplit: 4, ySplit: 5 }] });
+    addTitle(ws, `RÉSULTATS — ${per.label.toUpperCase()}`, sub);
+    const headCols = keys.map((k) => 'Moy. ' + model.byKey[k].short);
     ws.getRow(5).values = ['N°', 'Matricule', 'Nom', 'Prénom', 'Sexe', ...headCols, 'Moyenne /20', 'Rang', 'Mention', 'Décision'];
     styleHeader(ws.getRow(5));
     identityWidths.forEach((w, i) => (ws.getColumn(i + 1).width = w));
-    [6, 7, 8].forEach((c) => (ws.getColumn(c).width = 15));
-    ws.getColumn(9).width = 12;
-    ws.getColumn(10).width = 7;
-    ws.getColumn(11).width = 14;
-    ws.getColumn(12).width = 26;
-    const pr = results.periods[resultKey];
-    state.students.forEach((s, i) => {
+    keys.forEach((_, i) => (ws.getColumn(6 + i).width = 15));
+    const c0 = 6 + keys.length;
+    [13, 7, 14, 26].forEach((w, i) => (ws.getColumn(c0 + i).width = w));
+    const pr = results.periods[per.key];
+    students.forEach((s, i) => {
       const ri = results.position.get(s.id);
       const vals = identity(s, i);
       keys.forEach((k) => vals.push(ri !== undefined && Engine.isNum(results.periods[k].avgs[ri]) ? results.periods[k].avgs[ri] : null));
@@ -445,18 +459,14 @@ async function exportWorkbook(state, file, rankingPeriod) {
       vals.push(has ? pr.avgs[ri] : null, has ? pr.ranks[ri] : null, has ? pr.mentions[ri] : null, has ? pr.decisions[ri] : null);
       const row = ws.getRow(6 + i);
       row.values = vals;
-      for (let c = 6; c <= 9; c++) row.getCell(c).numFmt = '0.00';
-      if (has) tint(row.getCell(9), pr.avgs[ri], settings);
+      for (let c = 6; c <= c0; c++) row.getCell(c).numFmt = '0.00';
+      if (has) tint(row.getCell(c0), pr.avgs[ri], settings);
     });
-  };
-  for (const t of Engine.TERMS) {
-    summarySheet(t.label, `RÉSULTATS DU ${t.label.toUpperCase()}`, t.months.map((k) => 'Moy. ' + Engine.PERIOD_BY_KEY[k].label), t.months, t.key);
   }
-  summarySheet('Note Finale', 'RÉSULTATS ANNUELS — NOTE FINALE', Engine.TERMS.map((t) => 'Moy. ' + t.label), Engine.TERMS.map((t) => t.key), 'final');
 
   // --- Classement ---
-  const pk = Engine.PERIOD_BY_KEY[rankingPeriod] ? rankingPeriod : 'final';
-  const periodLabel = Engine.PERIOD_BY_KEY[pk].label;
+  const pk = model.byKey[rankingPeriod] ? rankingPeriod : 'final';
+  const periodLabel = model.byKey[pk].label;
   const wc = wb.addWorksheet('Classement');
   addTitle(wc, `CLASSEMENT PAR ORDRE DE MÉRITE — ${periodLabel.toUpperCase()}`, sub);
   wc.getCell('A4').value = 'Période :';
@@ -465,18 +475,17 @@ async function exportWorkbook(state, file, rankingPeriod) {
   styleHeader(wc.getRow(6));
   [7, 34, 13, 16, 28, 3, 34, 14].forEach((w, i) => (wc.getColumn(i + 1).width = w));
   const ranking = Engine.rankingList(results, pk);
-  ranking.forEach((r, i) => {
+  ranking.forEach((rk, i) => {
     const row = wc.getRow(7 + i);
-    row.values = [r.rank, r.name, r.avg, r.mention, r.decision];
+    row.values = [rk.rank, rk.name, rk.avg, rk.mention, rk.decision];
     row.getCell(3).numFmt = '0.00';
-    tint(row.getCell(3), r.avg, settings);
+    tint(row.getCell(3), rk.avg, settings);
   });
-  const st = Engine.classStats(state, results, pk);
-  const pct = (v) => (v === null ? null : v);
+  const st = Engine.classStats(cs, results, pk);
   const statRows = [
     ['Effectif inscrit', st.effectif],
     ['Élèves classés (avec moyenne)', st.classes],
-    ['Élèves sans note', st.sansNote],
+    ['Élèves sans moyenne', st.sansNote],
     ['Moyenne de la classe', st.mean],
     ['Moyenne la plus forte', st.max],
     ['Moyenne la plus faible', st.min],
@@ -484,28 +493,28 @@ async function exportWorkbook(state, file, rankingPeriod) {
     ['Écart-type', st.stdev],
     ['Admis (moyenne ≥ seuil)', st.admis],
     ['Ajournés (moyenne < seuil)', st.ajournes],
-    ['Taux de réussite', pct(st.successRate)],
+    ['Taux de réussite', st.successRate],
     [],
     ['FILLES'],
     ['Effectif classé', st.girls.count],
     ['Moyenne', st.girls.mean],
-    ['Taux de réussite', pct(st.girls.successRate)],
+    ['Taux de réussite', st.girls.successRate],
     [],
     ['GARÇONS'],
     ['Effectif classé', st.boys.count],
     ['Moyenne', st.boys.mean],
-    ['Taux de réussite', pct(st.boys.successRate)],
+    ['Taux de réussite', st.boys.successRate],
     [],
     ['RÉPARTITION PAR MENTION'],
     ...st.mentions.map((m) => [m.label, m.count]),
   ];
   statRows.forEach((vals, i) => {
-    const r = 7 + i;
+    const rr = 7 + i;
     if (vals.length === 0) return;
-    wc.getCell(r, 7).value = vals[0];
-    if (vals.length === 1) wc.getCell(r, 7).font = { bold: true, color: { argb: COLORS.title } };
+    wc.getCell(rr, 7).value = vals[0];
+    if (vals.length === 1) wc.getCell(rr, 7).font = { bold: true, color: { argb: COLORS.title } };
     else {
-      const c = wc.getCell(r, 8);
+      const c = wc.getCell(rr, 8);
       c.value = vals[1];
       if (/Taux/.test(vals[0])) c.numFmt = '0.0%';
       else if (typeof vals[1] === 'number' && !Number.isInteger(vals[1])) c.numFmt = '0.00';
@@ -516,4 +525,42 @@ async function exportWorkbook(state, file, rankingPeriod) {
   return { sheets: wb.worksheets.map((w) => w.name) };
 }
 
-module.exports = { importWorkbook, exportWorkbook };
+/** Exporte toute l'école en tables à plat (feuille « LisezMoi » + une feuille par table). */
+async function exportSchoolWorkbook(state, file) {
+  const db = DbExport.buildDatabase(state);
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Ecolerr';
+  wb.created = new Date();
+  const wr = wb.addWorksheet('LisezMoi');
+  wr.getColumn(1).width = 28;
+  wr.getColumn(2).width = 18;
+  wr.getColumn(3).width = 90;
+  DbExport.readmeLines(db).forEach((vals, i) => (wr.getRow(1 + i).values = vals));
+  wr.getCell('A1').font = { bold: true, size: 14, color: { argb: COLORS.title } };
+  for (const def of Object.values(DbExport.TABLES)) {
+    const name = Object.keys(DbExport.TABLES).find((k) => DbExport.TABLES[k] === def);
+    const ws = wb.addWorksheet(def.sheet, { views: [{ state: 'frozen', ySplit: 1 }] });
+    ws.getRow(1).values = def.columns.map((c) => c[1]);
+    styleHeader(ws.getRow(1));
+    def.columns.forEach((c, i) => (ws.getColumn(i + 1).width = Math.max(12, c[1].length + 4)));
+    const keys = def.columns.map((c) => c[0]);
+    ws.addRows(db.tables[name].map((row) => keys.map((k) => (row[k] === '' ? null : row[k]))));
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: keys.length } };
+  }
+  await wb.xlsx.writeFile(file);
+  return counts(db);
+}
+
+/** Exporte toute l'école en JSON (mêmes tables, clés stables en anglais). */
+function exportSchoolJson(state, file) {
+  const db = DbExport.buildDatabase(state);
+  fs.writeFileSync(file, JSON.stringify(db), 'utf8');
+  return counts(db);
+}
+
+function counts(db) {
+  const t = db.tables;
+  return { classes: t.classes.length, students: t.students.length, grades: t.grades.length, results: t.results.length };
+}
+
+module.exports = { importWorkbook, exportWorkbook, exportSchoolWorkbook, exportSchoolJson };

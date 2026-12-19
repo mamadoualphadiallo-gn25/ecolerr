@@ -63,6 +63,7 @@
     restore: '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/>',
     sort: '<path d="M4 6h10M4 12h7M4 18h4M17 5v14M14 16l3 3 3-3"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    school: '<path d="M3 10l9-6 9 6-9 6z"/><path d="M7 12.5V17c0 1 2.2 2.5 5 2.5s5-1.5 5-2.5v-4.5M21 10v6"/>',
   };
   EC.icon = (name, size = 18) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -82,12 +83,13 @@
    * Boîte de dialogue modale. `buttons` : [{label, value, primary, danger}].
    * Retourne la valeur du bouton cliqué (undefined si Échap).
    */
-  EC.modal = ({ title, html, buttons }) =>
+  EC.modal = ({ title, html, buttons, collect }) =>
     new Promise((resolve) => {
       const dlg = document.getElementById('dlg');
       dlg.innerHTML = `<form method="dialog"><div class="dlg-body"><h2>${EC.esc(title)}</h2>${html || ''}</div><div class="dlg-foot"></div></form>`;
       const foot = dlg.querySelector('.dlg-foot');
       let result;
+      let data;
       (buttons || [{ label: 'OK', value: true, primary: true }]).forEach((b) => {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -95,6 +97,7 @@
         btn.textContent = b.label;
         btn.addEventListener('click', () => {
           result = b.value;
+          if (collect && b.value) data = collect(dlg);
           dlg.close();
         });
         foot.appendChild(btn);
@@ -103,7 +106,7 @@
         'close',
         () => {
           dlg.innerHTML = '';
-          resolve(result);
+          resolve(collect ? { value: result, data } : result);
         },
         { once: true }
       );

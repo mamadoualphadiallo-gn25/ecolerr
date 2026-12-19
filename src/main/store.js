@@ -90,7 +90,10 @@ class Store {
       if (!fs.existsSync(c.file)) continue;
       existed = true;
       try {
-        const state = Schema.normalizeState(JSON.parse(fs.readFileSync(c.file, 'utf8')));
+        const rawText = fs.readFileSync(c.file, 'utf8');
+        const raw = JSON.parse(rawText);
+        const state = Schema.normalizeState(raw);
+        if (c.label === 'principal' && (!raw.version || raw.version < Schema.SCHEMA_VERSION)) this._backupBeforeMigration(rawText);
         if (c.label !== 'principal') {
           this._quarantine();
           this._persistRecovered(state);
@@ -114,6 +117,16 @@ class Store {
     }
     if (existed) this._quarantine();
     return { state: Schema.defaultState(), recovered: existed ? { from: 'aucune', reason: firstError } : null, fresh: true };
+  }
+
+  /** Copie brute des données d'une ancienne version avant leur conversion (le fichier d'origine n'est jamais perdu). */
+  _backupBeforeMigration(rawText) {
+    try {
+      fs.mkdirSync(this.backupDir, { recursive: true });
+      writeFileAtomic(path.join(this.backupDir, `sauvegarde-${stamp(new Date())}-avant-mise-a-jour${BACKUP_EXT}`), rawText);
+    } catch (_) {
+      /* la conversion reste possible ; le fichier .bak conserve aussi l'ancienne version */
+    }
   }
 
   /** Réécrit un fichier principal sain après une récupération (évite de la répéter à chaque lancement). */
@@ -172,7 +185,7 @@ class Store {
 
   /** Sauvegarde automatique (au plus une par 24 h), uniquement s'il y a des données. */
   autoBackupIfDue(state) {
-    if (!state.students.length && !state.settings.subjects.length) return null;
+    if (!Schema.hasData(state)) return null;
     const last = this.listBackups().find((b) => b.reason === 'auto');
     if (last && Date.now() - last.mtimeMs < AUTO_BACKUP_EVERY_MS) return null;
     return this.createBackup(state, 'auto');
@@ -222,7 +235,7 @@ class Store {
   /** Remplace les données courantes par celles d'une sauvegarde (une sauvegarde de sécurité est faite avant). */
   restore(currentState, file) {
     const restored = this.readBackupFile(file); // valide avant de toucher à quoi que ce soit
-    if (currentState && (currentState.students.length || currentState.settings.subjects.length)) {
+    if (currentState && Schema.hasData(currentState)) {
       this.createBackup(currentState, 'avant-restauration');
     }
     return this.save(restored);

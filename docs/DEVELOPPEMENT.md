@@ -4,7 +4,7 @@
 
 | Couche | Fichiers | Rôle |
 |---|---|---|
-| Moteur | `src/core/engine.js`, `schema.js` | Calculs (moyennes, rangs, mentions, statistiques) et validation des données. Sans dépendance, partagé par l'interface et le processus principal. |
+| Moteur | `src/core/engine.js`, `schema.js`, `dbexport.js` | Calculs par cycle (modèles de périodes compo3 / semestres), modèle de données école (v2, migration depuis v1), tables d'export base de données. Sans dépendance, partagé par l'interface et le processus principal. |
 | Principal | `src/main/*.js` | Fenêtres (écran de démarrage + fenêtre principale), menu, IPC sécurisé, stockage atomique (`store.js`), Excel (`excel.js`), PDF, journal, auto-test (`selftest.js`). |
 | Interface | `src/renderer/` | HTML/CSS/JS sans framework ; un fichier par écran dans `js/views/`. |
 
@@ -57,6 +57,7 @@ Les exécutables ne sont pas signés (aucun certificat). Pour supprimer l'averti
 
 `npm test` exécute `node --test tests/*.test.js` :
 
-- `engine.test.js` compare le moteur aux **valeurs réellement calculées par Excel** (jeu de test anonymisé, 187 élèves : moyennes, rangs, mentions, décisions, statistiques de classe) ;
+- `engine.test.js` compare le moteur aux **valeurs réellement calculées par Excel** (jeu de test anonymisé, 187 élèves : compo 1 du primaire) et vérifie les règles des cycles (semestres, exigence de notes complètes), la migration v1→v2 et les limites ;
+- `dbexport.test.js` : tables de la base de l'école ;
 - `store.test.js` : écriture atomique, récupération après corruption, sauvegardes, rotation, restauration ;
-- `excel.test.js` : import du classeur d'origine anonymisé, export puis ré-import (exécuté quand `exceljs` est installé, donc toujours en CI).
+- `excel.test.js` : import du classeur d'origine anonymisé comme nouvelle classe, export puis ré-import (primaire et collège), export de l'école en Excel/JSON (exécuté quand `exceljs` est installé, donc toujours en CI).

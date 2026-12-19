@@ -69,24 +69,32 @@ async function run({ win, app, log, excel, Store }) {
 
   const state = Schema.defaultState();
   state.settings.school = 'École test';
-  state.settings.classe = '6ème';
   state.settings.year = '2026-2027';
   state.settings.threshold = 10;
-  state.settings.subjects = [
+  state.programs.find((p) => p.id === 'primaire').subjects = [
     { id: 'ma', name: 'Maths', coef: 2 },
     { id: 'fr', name: 'Français', coef: 1 },
   ];
-  state.students = [
-    { id: 'e1', matricule: '001', nom: 'Test', prenom: 'Un', sexe: 'F' },
-    { id: 'e2', matricule: '002', nom: 'Test', prenom: 'Deux', sexe: 'M' },
+  state.programs.find((p) => p.id === 'college').subjects = [{ id: 'sv', name: 'SVT', coef: 2 }];
+  state.classes = [
+    { id: 'c1', name: '6ème A', programId: 'primaire', teacher: 'M. Test' },
+    { id: 'c2', name: '8ème B', programId: 'college', teacher: '' },
   ];
-  state.grades = { e1: { dec: { ma: 15, fr: 12 } }, e2: { dec: { ma: 8, fr: 9 } } };
+  state.students = [
+    { id: 'e1', classId: 'c1', matricule: '001', nom: 'Test', prenom: 'Un', sexe: 'F', naissance: '2015-03-12' },
+    { id: 'e2', classId: 'c1', matricule: '002', nom: 'Test', prenom: 'Deux', sexe: 'M' },
+    { id: 'e3', classId: 'c2', matricule: '003', nom: 'Test', prenom: 'Trois', sexe: 'F' },
+  ];
+  state.grades = { e1: { dec: { ma: 15, fr: 12 } }, e2: { dec: { ma: 8, fr: 9 } }, e3: { oct: { sv: 13 } } };
+  const classOf = (st, id) => Engine.classState(st, id);
 
   await check('moteur de calcul', async () => {
-    const res = Engine.compute(state);
+    const res = Engine.compute(classOf(state, 'c1'));
     const a = Engine.resultFor(res, 'e1', 'dec');
     const b = Engine.resultFor(res, 'e2', 'dec');
     if (a.avg !== 14 || a.rank !== 1 || b.avg !== 8.33 || b.rank !== 2) throw new Error(JSON.stringify({ a, b }));
+    const c = Engine.compute(classOf(state, 'c2'));
+    if (Engine.resultFor(c, 'e3', 'oct').avg !== 13) throw new Error('Collège : moyenne du mois incorrecte');
     return { a, b };
   });
 
@@ -95,22 +103,34 @@ async function run({ win, app, log, excel, Store }) {
     const s1 = new Store(dir, '0');
     s1.save(state);
     const back = new Store(dir, '0').load();
-    if (back.state.students.length !== 2 || back.state.grades.e1.dec.ma !== 15) throw new Error('Relecture incorrecte');
+    if (back.state.students.length !== 3 || back.state.classes.length !== 2 || back.state.grades.e1.dec.ma !== 15) throw new Error('Relecture incorrecte');
     const b = s1.createBackup(state, 'manuelle');
     if (!s1.listBackups().some((x) => x.name === b)) throw new Error('Sauvegarde introuvable');
     return { backup: b };
   });
 
-  await check('Excel : export puis import', async () => {
+  await check('Excel : export de la classe puis import comme nouvelle classe', async () => {
     const file = path.join(tmp, 'export.xlsx');
-    const ex = await excel.exportWorkbook(state, file, 'dec');
+    const ex = await excel.exportWorkbook(classOf(state, 'c1'), file, 'dec');
     const size = fs.statSync(file).size;
     if (size < 5000) throw new Error('Fichier Excel trop petit : ' + size);
-    const { state: back, report } = await excel.importWorkbook(file);
-    const res = Engine.compute(back);
-    const a = Engine.resultFor(res, back.students[0].id, 'dec');
-    if (report.students !== 2 || report.grades !== 4 || a.avg !== 14) throw new Error(JSON.stringify({ report, a }));
+    const { data, report } = await excel.importWorkbook(file);
+    const added = Schema.addImportedClass(state, data, { programId: 'primaire', className: 'Copie' });
+    const cs = Engine.classState(added.state, added.classId);
+    const res = Engine.compute(cs);
+    const a = Engine.resultFor(res, cs.students[0].id, 'dec');
+    if (report.students !== 2 || report.grades !== 4 || a.avg !== 14 || cs.students[0].naissance !== '2015-03-12') throw new Error(JSON.stringify({ report, a, nai: cs.students[0].naissance }));
     return { sheets: ex.sheets.length, size, report: { students: report.students, grades: report.grades } };
+  });
+
+  await check("Export de l'école (Excel et JSON)", async () => {
+    const fx = path.join(tmp, 'ecole.xlsx');
+    const fj = path.join(tmp, 'ecole.json');
+    const cx = await excel.exportSchoolWorkbook(state, fx);
+    const cj = excel.exportSchoolJson(state, fj);
+    const j = JSON.parse(fs.readFileSync(fj, 'utf8'));
+    if (cx.students !== 3 || cx.grades !== 5 || j.format !== 'ecolerr-export' || j.tables.students.length !== 3 || fs.statSync(fx).size < 5000) throw new Error(JSON.stringify({ cx, cj }));
+    return cx;
   });
 
   await check('PDF : génération', async () => {

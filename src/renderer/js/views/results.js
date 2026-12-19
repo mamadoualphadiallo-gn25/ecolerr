@@ -3,44 +3,71 @@
   const EC = window.EC;
   const E = EC.Engine;
 
-  const TABS = [
-    ...E.TERMS.map((t) => ({ key: t.key, label: t.label, cols: t.months })),
-    { key: 'final', label: 'Note finale (année)', cols: E.TERMS.map((t) => t.key) },
-  ];
+  /** Onglets : compositions + note finale (maternelle, primaire) ; semestres + fin d'année (collège, lycée). */
+  function tabsOf(model) {
+    return model.model === 'compo3' ? model.periods : model.derived;
+  }
+
+  function hintFor(model, tab) {
+    if (model.model === 'compo3') {
+      return tab.key === 'final'
+        ? 'Note finale = moyenne des moyennes des compositions déjà passées.'
+        : 'Moyenne de la composition = notes des matières (pondérées par les coefficients) ; saisie dans « Saisie des notes ».';
+    }
+    if (tab.key === 'final') return 'Moyenne de fin d\'année = (semestre 1 + semestre 2) ÷ 2. Elle exige les deux semestres.';
+    return tab.key === 's1'
+      ? 'Semestre 1 = (2 × compo 1 [janvier] + moyenne d\'octobre, novembre et décembre) ÷ 3. Il exige la compo et les trois mois.'
+      : 'Semestre 2 = (2 × compo 2 [juin] + moyenne de février, mars, avril et mai) ÷ 3. Il exige la compo et les quatre mois.';
+  }
 
   EC.views.results = {
-    title: 'Trimestres et année',
+    title: 'Résultats',
 
     actions() {
-      return `<button class="btn" data-act="pdf">${EC.icon('print')} Enregistrer en PDF</button>
+      return `<button class="btn" data-act="print">${EC.icon('print')} Imprimer…</button>
+        <button class="btn" data-act="pdf">${EC.icon('download')} Enregistrer en PDF</button>
         <button class="btn" data-act="xlsx">${EC.icon('download')} Exporter vers Excel</button>`;
     },
     bindActions(box) {
-      box.querySelector('[data-act="pdf"]').addEventListener('click', () => EC.printPdf('Résultats ' + E.PERIOD_BY_KEY[EC.app.ui.term].label, false));
+      const title = () => {
+        const c = EC.cs();
+        const m = EC.model();
+        const t = tabsOf(m).find((x) => x.key === EC.app.ui.term) || tabsOf(m)[0];
+        return `Résultats ${c ? c.settings.classe : ''} ${t.label}`;
+      };
+      const need = () => EC.cs() || (EC.toast('Créez d\'abord une classe.', 'error'), false);
+      box.querySelector('[data-act="print"]').addEventListener('click', () => need() && EC.printNow(false));
+      box.querySelector('[data-act="pdf"]').addEventListener('click', () => need() && EC.printPdf(title(), false));
       box.querySelector('[data-act="xlsx"]').addEventListener('click', () => {
+        if (!need()) return;
         EC.app.ui.period = EC.app.ui.term;
         EC.exportExcel();
       });
     },
 
     render(root) {
-      const st = EC.app.state;
+      if (EC.needClass(root)) return;
+      const st = EC.cs();
       const ui = EC.app.ui;
-      if (!TABS.some((t) => t.key === ui.term)) ui.term = 't1';
-      const tab = TABS.find((t) => t.key === ui.term);
+      const model = EC.model();
+      const tabs = tabsOf(model);
+      if (!tabs.some((t) => t.key === ui.term)) ui.term = tabs[tabs.length - 1].key;
+      const tab = tabs.find((t) => t.key === ui.term);
       const res = EC.compute();
       const p = res.periods[tab.key];
       const order = res.list.map((e, i) => i);
       if (ui.sortByRank) order.sort((a, b) => (p.ranks[a] === null) - (p.ranks[b] === null) || p.ranks[a] - p.ranks[b] || a - b);
 
-      const colLabel = (k) => 'Moy. ' + E.PERIOD_BY_KEY[k].label;
+      const colLabel = (k) => 'Moy. ' + model.byKey[k].short;
+      const missing = res.list.length - p.counted;
       root.innerHTML = `
         <div class="print-title"><h2>Résultats — ${EC.esc(tab.label)}</h2><p>${EC.esc(EC.contextLine())}</p></div>
         <div class="toolbar no-print">
-          <div class="tabs" role="tablist">${TABS.map((t) => `<button class="tab" role="tab" data-term="${t.key}" aria-selected="${t.key === tab.key}">${EC.esc(t.label)}</button>`).join('')}</div>
+          <div class="tabs" role="tablist">${tabs.map((t) => `<button class="tab" role="tab" data-term="${t.key}" aria-selected="${t.key === tab.key}">${EC.esc(t.label)}</button>`).join('')}</div>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="byRank" ${ui.sortByRank ? 'checked' : ''}> Trier par rang</label>
-          <span class="hint">Calcul automatique, rien à saisir. ${tab.key === 'final' ? 'Moyenne annuelle = moyenne des trimestres disponibles.' : 'Moyenne du trimestre = moyenne des moyennes mensuelles disponibles.'}</span>
+          <span class="hint">Calcul automatique, rien à saisir. ${EC.esc(hintFor(model, tab))}</span>
         </div>
+        ${missing > 0 && res.list.length ? `<p class="hint no-print" style="margin:0 0 8px">${missing} élève(s) sur ${res.list.length} sans moyenne pour cette période (notes manquantes).</p>` : ''}
         <div class="table-wrap fill">
           <table>
             <thead><tr><th class="sticky-1">N°</th><th class="sticky-2" style="text-align:left">Nom et prénom</th><th style="width:56px">Sexe</th>
@@ -61,7 +88,7 @@
                         <td class="t ${has ? (avg >= st.settings.threshold ? 'dec-ok' : 'dec-ko') : ''}">${has ? EC.esc(p.decisions[i]) : ''}</td></tr>`;
                     })
                     .join('')
-                : `<tr><td colspan="${7 + tab.cols.length}" class="empty-row">Aucun élève inscrit.</td></tr>`
+                : `<tr><td colspan="${7 + tab.cols.length}" class="empty-row">Aucun élève inscrit dans cette classe.</td></tr>`
             }</tbody>
           </table>
         </div>`;

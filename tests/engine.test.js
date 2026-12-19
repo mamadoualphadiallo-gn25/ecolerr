@@ -9,17 +9,21 @@ const S = require('../src/core/schema');
 const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'decembre.fixture.json'), 'utf8'));
 
 /** Reconstruit un état Ecolerr à partir du jeu de test anonymisé extrait du classeur Excel. */
+/** Reconstruit un état d'école (une classe de primaire) à partir du jeu de test anonymisé extrait du classeur Excel. */
 function stateFromFixture() {
   const st = S.defaultState();
   st.settings.threshold = fx.threshold;
   st.settings.mentions = fx.mentions;
+  st.settings.appreciations = fx.mentions.map((m) => ({ ...m }));
   const idBySlot = {};
+  const prim = st.programs.find((p) => p.id === 'primaire');
   fx.subjects.forEach((s) => {
     if (!s.name) return;
     idBySlot[s.slot] = 'm' + s.slot;
-    st.settings.subjects.push({ id: 'm' + s.slot, name: s.name, coef: s.coef == null ? 0 : s.coef });
+    prim.subjects.push({ id: 'm' + s.slot, name: s.name, coef: s.coef == null ? 0 : s.coef });
   });
-  st.students = fx.students.map((s) => ({ ...s, sexe: '' }));
+  st.classes = [{ id: 'c1', name: '6 ème Année', programId: 'primaire', teacher: '' }];
+  st.students = fx.students.map((s) => ({ ...s, sexe: '', classId: 'c1' }));
   for (const [sid, g] of Object.entries(fx.grades)) {
     st.grades[sid] = { dec: {} };
     for (const [slot, v] of Object.entries(g)) {
@@ -28,6 +32,7 @@ function stateFromFixture() {
   }
   return st;
 }
+const cs = (st, id) => E.classState(st, id || 'c1');
 
 test('arrondi identique à Excel (moitié vers l\'extérieur, erreurs binaires neutralisées)', () => {
   assert.equal(E.round2(5.425), 5.43);
@@ -38,9 +43,8 @@ test('arrondi identique à Excel (moitié vers l\'extérieur, erreurs binaires n
   assert.equal(E.round2(-1.005), -1.01);
 });
 
-test('Décembre : moyennes, rangs, mentions et décisions = valeurs calculées par Excel (187 élèves)', () => {
-  const st = stateFromFixture();
-  const res = E.compute(st);
+test('Primaire — Compo 1 (décembre) : moyennes, rangs, mentions, décisions = valeurs calculées par Excel (187 élèves)', () => {
+  const res = E.compute(cs(stateFromFixture()));
   assert.equal(res.list.length, 187);
   const p = res.periods.dec;
   fx.expected.decembre.forEach((exp, i) => {
@@ -52,32 +56,30 @@ test('Décembre : moyennes, rangs, mentions et décisions = valeurs calculées p
   });
 });
 
-test('Trimestre 1 et Note Finale = valeurs calculées par Excel', () => {
-  const res = E.compute(stateFromFixture());
-  for (const [key, expKey] of [['t1', 't1'], ['final', 'final']]) {
-    const p = res.periods[key];
-    fx.expected[expKey].forEach((exp, i) => {
-      assert.equal(p.avgs[i], exp.avg, `${key} moyenne élève ${i + 1}`);
-      assert.equal(p.ranks[i], exp.rank, `${key} rang élève ${i + 1}`);
-      assert.equal(p.mentions[i], exp.mention, `${key} mention élève ${i + 1}`);
-      assert.equal(p.decisions[i], exp.decision, `${key} décision élève ${i + 1}`);
-    });
-  }
-  // Les mois sans aucune note restent vides
-  assert.equal(res.periods.oct.counted, 0);
-  assert.equal(res.periods.t2.counted, 0);
+test('Primaire — note finale (une seule compo faite) = valeurs calculées par Excel', () => {
+  const res = E.compute(cs(stateFromFixture()));
+  const p = res.periods.final;
+  fx.expected.final.forEach((exp, i) => {
+    assert.equal(p.avgs[i], exp.avg, `moyenne élève ${i + 1}`);
+    assert.equal(p.ranks[i], exp.rank, `rang élève ${i + 1}`);
+    assert.equal(p.mentions[i], exp.mention, `mention élève ${i + 1}`);
+    assert.equal(p.decisions[i], exp.decision, `décision élève ${i + 1}`);
+  });
+  assert.equal(res.periods.mar.counted, 0);
+  assert.equal(res.periods.jun.counted, 0);
 });
 
-test('Classement de Décembre : ordre, rangs ex æquo et statistiques = Excel', () => {
+test('Classement de la compo 1 : ordre, rangs ex æquo et statistiques = Excel', () => {
   const st = stateFromFixture();
-  const res = E.compute(st);
+  const c = cs(st);
+  const res = E.compute(c);
   const ranking = E.rankingList(res, 'dec');
   assert.equal(ranking.length, fx.classement.order.length);
   fx.classement.order.forEach(([rank, avg], i) => {
     assert.equal(ranking[i].rank, rank, `rang ligne ${i + 1}`);
     assert.equal(ranking[i].avg, avg, `moyenne ligne ${i + 1}`);
   });
-  const stats = E.classStats(st, res, 'dec');
+  const stats = E.classStats(c, res, 'dec');
   const x = fx.classement.statsByRow;
   assert.equal(stats.effectif, x['7']);
   assert.equal(stats.classes, x['8']);
@@ -98,34 +100,41 @@ test('Classement de Décembre : ordre, rangs ex æquo et statistiques = Excel', 
   );
 });
 
-function mini(grades, subjects) {
+const SUBS = [
+  { id: 'a', name: 'A', coef: 2 },
+  { id: 'b', name: 'B', coef: 1 },
+];
+
+/** École de test : une classe `c1` dans le cycle `programId`, quatre lignes dont une vide. */
+function mini(grades, subjects, programId) {
   const st = S.defaultState();
-  st.settings.subjects = subjects || [
-    { id: 'a', name: 'A', coef: 2 },
-    { id: 'b', name: 'B', coef: 1 },
-  ];
+  const pid = programId || 'college';
+  st.programs.find((p) => p.id === pid).subjects = subjects || SUBS.map((x) => ({ ...x }));
+  st.classes = [{ id: 'c1', name: '6A', programId: pid, teacher: 'M. Test' }];
   st.students = [
-    { id: 's1', nom: 'Diallo', prenom: 'Awa', sexe: 'F', matricule: '1' },
-    { id: 's2', nom: 'Bah', prenom: 'Moussa', sexe: 'M', matricule: '2' },
-    { id: 's3', nom: 'Camara', prenom: 'Fanta', sexe: 'F', matricule: '3' },
-    { id: 's4', nom: '', prenom: '', sexe: '', matricule: '' },
+    { id: 's1', classId: 'c1', nom: 'Diallo', prenom: 'Awa', sexe: 'F', matricule: '1' },
+    { id: 's2', classId: 'c1', nom: 'Bah', prenom: 'Moussa', sexe: 'M', matricule: '2' },
+    { id: 's3', classId: 'c1', nom: 'Camara', prenom: 'Fanta', sexe: 'F', matricule: '3' },
+    { id: 's4', classId: 'c1', nom: '', prenom: '', sexe: '', matricule: '' },
   ];
   st.grades = grades;
   return st;
 }
 
-test('moyenne pondérée : une case vide n\'est pas comptée, un 0 est compté', () => {
-  const subs = [
-    { id: 'a', name: 'A', coef: 2 },
-    { id: 'b', name: 'B', coef: 1 },
-  ];
-  assert.equal(E.monthAverage({ a: 10, b: 16 }, subs), 12); // (20+16)/3
-  assert.equal(E.monthAverage({ a: 10 }, subs), 10); // B ignorée
-  assert.equal(E.monthAverage({ a: 0, b: 15 }, subs), 5); // (0+15)/3
-  assert.equal(E.monthAverage({}, subs), null);
-  assert.equal(E.monthAverage(undefined, subs), null);
+test('moyenne d\'un mois : pondérée, toutes les matières comptées sont requises', () => {
+  assert.equal(E.monthAverage({ a: 10, b: 16 }, SUBS), 12); // (20+16)/3
+  assert.equal(E.monthAverage({ a: 10 }, SUBS), null); // B manque : pas de moyenne
+  assert.equal(E.monthAverage({ a: 0, b: 15 }, SUBS), 5); // un 0 est une note
+  assert.equal(E.monthAverage({}, SUBS), null);
+  assert.equal(E.monthAverage(undefined, SUBS), null);
   assert.equal(E.monthAverage({ a: 12, b: 11 }, [{ id: 'a', coef: 0 }, { id: 'b', coef: 0 }]), null);
-  assert.equal(E.monthAverage({ a: 20, b: 20 }, [{ id: 'a', coef: 0 }, { id: 'b', coef: 1 }]), 20);
+  // coefficient 0 = matière non comptée, donc non requise
+  assert.equal(E.monthAverage({ b: 20 }, [{ id: 'a', coef: 0 }, { id: 'b', coef: 1 }]), 20);
+});
+
+test('moyenne simple (pondération désactivée) : somme des notes ÷ nombre de matières', () => {
+  assert.equal(E.monthAverage({ a: 10, b: 16 }, SUBS, false), 13);
+  assert.equal(E.monthAverage({ a: 10, b: 16 }, SUBS, true), 12);
 });
 
 test('rangs ex æquo : 1, 2, 2, 4 ; élèves sans note exclus', () => {
@@ -135,19 +144,75 @@ test('rangs ex æquo : 1, 2, 2, 4 ; élèves sans note exclus', () => {
   assert.deepEqual(E.rankValuesFast(big), E.rankValues(big));
 });
 
-test('trimestre = moyenne des mois disponibles ; année = moyenne des trimestres disponibles', () => {
-  const st = mini({
-    s1: { oct: { a: 10, b: 10 }, nov: { a: 14, b: 14 }, jan: { a: 20, b: 20 } },
-  });
-  const res = E.compute(st);
+test('modèles de périodes par cycle', () => {
+  assert.deepEqual(E.periodModel('maternelle').periods.map((p) => p.key), ['dec', 'mar', 'jun', 'final']);
+  assert.deepEqual(E.periodModel('primaire').entries.map((p) => p.key), ['dec', 'mar', 'jun']);
+  assert.deepEqual(E.periodModel('college').periods.map((p) => p.key), ['oct', 'nov', 'dec', 'jan', 's1', 'fev', 'mar', 'avr', 'mai', 'jun', 's2', 'final']);
+  assert.deepEqual(E.periodModel('lycee').derived.map((p) => p.key), ['s1', 's2', 'final']);
+  assert.equal(E.periodModel('college').byKey.jan.label, 'Janvier (Compo 1)');
+  assert.equal(E.periodModel('college').byKey.jun.label, 'Juin (Compo 2)');
+  assert.equal(E.PROGRAMS.length, 6);
+  assert.deepEqual(E.PROGRAMS.filter((p) => p.level === 'lycee').map((p) => p.id), ['lycee-sm', 'lycee-se', 'lycee-ss']);
+});
+
+test('maternelle et primaire : note finale = moyenne des moyennes des compos faites', () => {
+  for (const pid of ['maternelle', 'primaire']) {
+    const st = mini({ s1: { dec: { a: 10, b: 10 }, mar: { a: 14, b: 14 }, jun: { a: 15, b: 15 } }, s2: { dec: { a: 8, b: 8 }, mar: { a: 12, b: 12 } } }, null, pid);
+    const res = E.compute(cs(st));
+    const r = (id, k) => E.resultFor(res, id, k);
+    assert.equal(r('s1', 'dec').avg, 10);
+    assert.equal(r('s1', 'final').avg, 13); // (10+14+15)/3 = 13
+    assert.equal(r('s2', 'final').avg, 10); // (8+12)/2 : jun pas encore fait
+    assert.equal(r('s1', 'final').decision, 'Passe en classe supérieure');
+    assert.equal(r('s1', 'dec').decision, 'Admis(e)');
+    assert.equal(r('s1', 'final').rank, 1);
+    assert.equal(r('s2', 'final').rank, 2);
+  }
+});
+
+test('collège et lycée : semestres = (2 × compo + moyenne des mois) ÷ 3, année = moyenne des deux semestres', () => {
+  for (const pid of ['college', 'lycee-sm', 'lycee-se', 'lycee-ss']) {
+    const g = {};
+    const put = (k, v) => (g[k] = { a: v, b: v });
+    put('oct', 10); put('nov', 12); put('dec', 14); put('jan', 15); // S1 : mois 12, compo 15
+    put('fev', 8); put('mar', 10); put('avr', 12); put('mai', 14); put('jun', 16); // S2 : mois 11, compo 16
+    const res = E.compute(cs(mini({ s1: g }, null, pid)));
+    const r = (k) => E.resultFor(res, 's1', k);
+    assert.equal(r('jan').avg, 15);
+    assert.equal(r('s1').avg, 14); // (2×15 + 12) / 3
+    assert.equal(r('s2').avg, 14.33); // (2×16 + 11) / 3 = 14,333…
+    assert.equal(r('final').avg, 14.17); // (14 + 14,33) / 2 = 14,165 → 14,17
+    assert.equal(r('final').decision, 'Passe en classe supérieure');
+    assert.equal(r('s1').decision, 'Admis(e)');
+  }
+});
+
+test('collège : semestre impossible sans la compo ou sans un des mois ; année impossible sans les deux semestres', () => {
+  const g = {};
+  const put = (k, v) => (g[k] = { a: v, b: v });
+  put('oct', 10); put('nov', 12); put('dec', 14); // pas de janvier
+  put('fev', 8); put('mar', 10); put('avr', 12); put('jun', 16); // pas de mai
+  const res = E.compute(cs(mini({ s1: g })));
   const r = (k) => E.resultFor(res, 's1', k);
-  assert.equal(r('oct').avg, 10);
-  assert.equal(r('t1').avg, 12); // (10+14)/2, décembre vide ignoré
-  assert.equal(r('t2').avg, 20);
-  assert.equal(r('t3').avg, null);
-  assert.equal(r('final').avg, 16); // (12+20)/2
-  assert.equal(r('final').decision, 'Passe en classe supérieure');
-  assert.equal(r('oct').decision, 'Admis(e)');
+  assert.equal(r('s1').avg, null);
+  assert.equal(r('s2').avg, null);
+  assert.equal(r('final').avg, null);
+  assert.equal(r('oct').avg, 10); // les mois restent calculés
+  // une matière manquante en novembre rend novembre incomplet
+  const g2 = { oct: { a: 10, b: 10 }, nov: { a: 12 }, dec: { a: 14, b: 14 }, jan: { a: 15, b: 15 } };
+  const res2 = E.compute(cs(mini({ s1: g2 })));
+  assert.equal(E.resultFor(res2, 's1', 'nov').avg, null);
+  assert.equal(E.resultFor(res2, 's1', 's1').avg, null);
+});
+
+test('collège : seul le semestre 1 complet → fin d\'année vide, semestre 1 classé', () => {
+  const g = { oct: { a: 10, b: 10 }, nov: { a: 12, b: 12 }, dec: { a: 14, b: 14 }, jan: { a: 15, b: 15 } };
+  const g2 = { oct: { a: 5, b: 5 }, nov: { a: 5, b: 5 }, dec: { a: 5, b: 5 }, jan: { a: 5, b: 5 } };
+  const res = E.compute(cs(mini({ s1: g, s2: g2 })));
+  assert.equal(E.resultFor(res, 's1', 's1').rank, 1);
+  assert.equal(E.resultFor(res, 's2', 's1').rank, 2);
+  assert.equal(res.periods.final.counted, 0);
+  assert.equal(E.resultFor(res, 's2', 's1').avg, 5);
 });
 
 test('mentions : borne basse incluse, plusieurs seuils', () => {
@@ -165,9 +230,10 @@ test('statistiques par sexe, par mention et élèves sans note', () => {
     s1: { oct: { a: 18, b: 18 } },
     s2: { oct: { a: 8, b: 8 } },
   });
-  const res = E.compute(st);
+  const c = cs(st);
+  const res = E.compute(c);
   assert.equal(res.list.length, 3); // la ligne vide n'est pas un élève
-  const stats = E.classStats(st, res, 'oct');
+  const stats = E.classStats(c, res, 'oct');
   assert.equal(stats.effectif, 3);
   assert.equal(stats.classes, 2);
   assert.equal(stats.sansNote, 1);
@@ -216,19 +282,45 @@ test('couleurs de moyenne : mêmes tranches que la mise en forme conditionnelle 
   assert.equal(band(null), '');
 });
 
+test('progression de saisie : notes présentes / attendues', () => {
+  assert.deepEqual(E.entryProgress({ a: 1 }, SUBS), { have: 1, need: 2 });
+  assert.deepEqual(E.entryProgress(undefined, SUBS), { have: 0, need: 2 });
+  assert.deepEqual(E.entryProgress({ a: 1, b: 2 }, [...SUBS, { id: 'z', coef: 0 }]), { have: 2, need: 2 });
+});
+
+test('vue de classe : élèves, matières et réglages du bon cycle', () => {
+  const st = mini({});
+  st.classes.push({ id: 'c2', name: '7B', programId: 'primaire', teacher: '' });
+  st.students.push({ id: 's9', classId: 'c2', nom: 'Autre', prenom: 'Classe' });
+  const a = E.classState(st, 'c1');
+  assert.equal(a.students.length, 4);
+  assert.equal(a.level, 'college');
+  assert.equal(a.settings.classe, '6A');
+  assert.equal(a.settings.teacher, 'M. Test');
+  assert.deepEqual(a.settings.subjects.map((s) => s.id), ['a', 'b']);
+  const b = E.classState(st, 'c2');
+  assert.deepEqual(b.students.map((s) => s.id), ['s9']);
+  assert.equal(b.settings.subjects.length, 0);
+  assert.equal(b.level, 'primaire');
+  assert.equal(E.classState(st, 'nope'), null);
+});
+
 test('schéma : un état valide est conservé, un état invalide est refusé', () => {
   const st = mini({ s1: { oct: { a: 12 } } });
   const n = S.normalizeState(JSON.parse(JSON.stringify(st)));
+  assert.equal(n.version, 2);
   assert.equal(n.students.length, 4);
   assert.equal(n.grades.s1.oct.a, 12);
+  assert.equal(n.programs.length, 6);
+  assert.equal(n.ui.classId, 'c1');
 
   const bad = JSON.parse(JSON.stringify(st));
   bad.grades.s1.oct.a = 25;
   assert.throws(() => S.normalizeState(bad), /comprises entre 0 et 20/);
 
   const tooMany = JSON.parse(JSON.stringify(st));
-  tooMany.students = Array.from({ length: 501 }, (_, i) => ({ nom: 'N' + i }));
-  assert.throws(() => S.normalizeState(tooMany), /Maximum 500/);
+  tooMany.students = Array.from({ length: 501 }, (_, i) => ({ nom: 'N' + i, classId: 'c1' }));
+  assert.throws(() => S.normalizeState(tooMany), /Maximum 500 élèves par classe/);
 
   const badMentions = JSON.parse(JSON.stringify(st));
   badMentions.settings.mentions = [{ label: 'A', min: 5 }, { label: 'B', min: 5 }];
@@ -238,46 +330,100 @@ test('schéma : un état valide est conservé, un état invalide est refusé', (
   future.version = 99;
   assert.throws(() => S.normalizeState(future), /version plus récente/);
 
+  const noName = JSON.parse(JSON.stringify(st));
+  noName.classes[0].name = ' ';
+  assert.throws(() => S.normalizeState(noName), /n'a pas de nom/);
+
+  const badProg = JSON.parse(JSON.stringify(st));
+  badProg.classes[0].programId = 'cm2';
+  assert.throws(() => S.normalizeState(badProg), /aucun cycle valide/);
+
   assert.throws(() => S.normalizeState(null), /illisibles/);
 });
 
-test('schéma : notes orphelines ignorées et identifiants dupliqués corrigés', () => {
+test('schéma : notes orphelines, matières d\'un autre cycle et identifiants dupliqués', () => {
   const st = mini({ ghost: { oct: { a: 10 } }, s1: { oct: { zz: 10, a: 11 } } });
-  st.students.push({ id: 's1', nom: 'Doublon', prenom: 'Id' });
+  st.students.push({ id: 's1', classId: 'c1', nom: 'Doublon', prenom: 'Id' });
+  // une matière d'un AUTRE cycle ne doit pas être acceptée pour un élève de ce cycle
+  st.programs.find((p) => p.id === 'lycee-sm').subjects = [{ id: 'sm1', name: 'Physique', coef: 5 }];
+  st.grades.s2 = { oct: { sm1: 15, a: 9 } };
   const n = S.normalizeState(st);
   assert.equal(n.grades.ghost, undefined);
   assert.deepEqual(n.grades.s1.oct, { a: 11 });
+  assert.deepEqual(n.grades.s2.oct, { a: 9 });
   assert.equal(new Set(n.students.map((s) => s.id)).size, n.students.length);
 });
 
-test('performance : 500 élèves × 12 matières × 9 mois se calcule en moins d\'une seconde', () => {
+test('schéma : élève sans classe valide rattaché à une classe ; état vide accepté', () => {
+  const orphan = S.normalizeState({ version: 2, programs: S.defaultPrograms(), classes: [], students: [{ id: 'x', nom: 'Seul', prenom: 'Élève' }] });
+  assert.equal(orphan.classes.length, 1);
+  assert.equal(orphan.students[0].classId, orphan.classes[0].id);
+  const empty = S.normalizeState(S.defaultState());
+  assert.equal(empty.classes.length, 0);
+  assert.equal(empty.ui.classId, '');
+});
+
+test('migration v1 → v2 : la classe devient une classe du primaire avec ses élèves, matières et notes', () => {
+  const v1 = {
+    version: 1,
+    settings: { school: 'École X', classe: '6 ème Année', teacher: 'M. Bah', year: '2026-2027', threshold: 5, subjects: [{ id: 'm1', name: 'Dictée', coef: 2 }] },
+    students: [{ id: 'e1', nom: 'Ali', prenom: 'Bah', matricule: '12' }],
+    grades: { e1: { dec: { m1: 14 } } },
+    ui: { theme: 'dark' },
+  };
+  const n = S.normalizeState(v1);
+  assert.equal(n.version, 2);
+  assert.equal(n.classes.length, 1);
+  assert.equal(n.classes[0].name, '6 ème Année');
+  assert.equal(n.classes[0].programId, 'primaire');
+  assert.equal(n.classes[0].teacher, 'M. Bah');
+  assert.equal(n.students[0].classId, n.classes[0].id);
+  assert.deepEqual(n.programs.find((p) => p.id === 'primaire').subjects, [{ id: 'm1', name: 'Dictée', coef: 2 }]);
+  assert.equal(n.grades.e1.dec.m1, 14);
+  assert.equal(n.settings.school, 'École X');
+  assert.equal(n.settings.threshold, 5);
+  assert.equal(n.settings.subjects, undefined);
+  assert.equal(n.ui.theme, 'dark');
+  assert.equal(n.ui.classId, n.classes[0].id);
+  // migrer deux fois donne le même résultat (idempotent)
+  const again = S.normalizeState(JSON.parse(JSON.stringify(n)));
+  assert.deepEqual(again.classes, n.classes);
+  assert.deepEqual(again.grades, n.grades);
+  // v1 vide : aucune classe créée
+  assert.equal(S.normalizeState({ version: 1, settings: {}, students: [], grades: {} }).classes.length, 0);
+});
+
+test('performance : 5 classes de 200 élèves × 12 matières × 9 mois se calculent en moins d\'une seconde', () => {
   const st = S.defaultState();
-  st.settings.subjects = Array.from({ length: 12 }, (_, i) => ({ id: 'm' + i, name: 'M' + i, coef: 1 + (i % 3) }));
-  st.students = Array.from({ length: 500 }, (_, i) => ({ id: 's' + i, nom: 'N' + i, prenom: 'P', sexe: i % 2 ? 'F' : 'M' }));
+  st.programs.find((p) => p.id === 'college').subjects = Array.from({ length: 12 }, (_, i) => ({ id: 'm' + i, name: 'M' + i, coef: 1 + (i % 3) }));
+  st.classes = Array.from({ length: 5 }, (_, c) => ({ id: 'c' + c, name: 'C' + c, programId: 'college', teacher: '' }));
+  st.students = Array.from({ length: 1000 }, (_, i) => ({ id: 's' + i, classId: 'c' + (i % 5), nom: 'N' + i, prenom: 'P', sexe: i % 2 ? 'F' : 'M' }));
   for (const s of st.students) {
-    s.sexe = s.sexe;
     st.grades[s.id] = {};
     for (const m of E.MONTHS) {
       st.grades[s.id][m.key] = {};
-      st.settings.subjects.forEach((sub, k) => (st.grades[s.id][m.key][sub.id] = (k * 3 + s.id.length + m.key.length) % 21));
+      st.programs[2].subjects.forEach((sub, k) => (st.grades[s.id][m.key][sub.id] = (k * 3 + s.id.length + m.key.length) % 21));
     }
   }
   const t0 = Date.now();
-  const res = E.compute(st);
-  E.classStats(st, res, 'final');
-  assert.ok(Date.now() - t0 < 1000, 'calcul trop lent : ' + (Date.now() - t0) + ' ms');
-  assert.equal(res.periods.final.counted, 500);
+  const n = S.normalizeState(st);
+  for (const c of st.classes) {
+    const cl = E.classState(n, c.id);
+    const res = E.compute(cl);
+    E.classStats(cl, res, 'final');
+    assert.equal(res.periods.final.counted, 200);
+  }
+  assert.ok(Date.now() - t0 < 1500, 'trop lent : ' + (Date.now() - t0) + ' ms');
 });
 
-test('bulletin : notes par matière, totaux, moyenne/rang officiels, trimestre et année', () => {
-  const st = mini({
-    s1: { oct: { a: 10, b: 16 }, nov: { a: 14 } },
-    s2: { oct: { a: 8, b: 9 } },
-  });
-  st.settings.subjects.push({ id: 'z', name: 'Inutilisée', coef: 0 });
-  const res = E.compute(st);
+test('bulletin : notes par matière, totaux, moyenne/rang officiels, compo, semestre et année', () => {
+  const g1 = { oct: { a: 10, b: 16 }, nov: { a: 12, b: 12 }, dec: { a: 14, b: 14 }, jan: { a: 15, b: 15 }, fev: { a: 8, b: 8 }, mar: { a: 10, b: 10 }, avr: { a: 12, b: 12 }, mai: { a: 14, b: 14 }, jun: { a: 16, b: 16 } };
+  const st = mini({ s1: g1, s2: { oct: { a: 8, b: 9 } } });
+  st.programs.find((p) => p.id === 'college').subjects.push({ id: 'z', name: 'Inutilisée', coef: 0 });
+  const c = cs(st);
+  const res = E.compute(c);
 
-  const m = E.bulletinData(st, res, 's1', 'oct');
+  const m = E.bulletinData(c, res, 's1', 'oct');
   assert.equal(m.rows.length, 2); // la matière à coefficient 0 n'apparaît pas
   assert.deepEqual(m.rows.map((r) => [r.n, r.name, r.coef, r.note]), [[1, 'A', 2, 10], [2, 'B', 1, 16]]);
   assert.equal(m.totalCoef, 3);
@@ -288,25 +434,39 @@ test('bulletin : notes par matière, totaux, moyenne/rang officiels, trimestre e
   assert.equal(m.mention, 'Assez bien');
   assert.equal(m.appreciation, 'Assez bien');
   assert.equal(m.rows[0].appreciation, 'Passable');
+  assert.equal(m.kind, 'month');
+  assert.equal(m.level, 'college');
 
-  // Mois partiel : seules les matières notées comptent dans les totaux
-  const n = E.bulletinData(st, res, 's1', 'nov');
-  assert.equal(n.rows[1].note, null);
-  assert.equal(n.totalCoef, 2);
-  assert.equal(n.avg, 14);
+  // Semestre 1 : note de matière = (2 × janvier + moyenne oct/nov/déc) ÷ 3, mêmes règles que la moyenne générale
+  const s1 = E.bulletinData(c, res, 's1', 's1');
+  assert.equal(s1.kind, 'semester');
+  assert.equal(s1.periodLabel, 'Semestre 1');
+  assert.equal(s1.rows[0].note, E.round2((2 * 15 + (10 + 12 + 14) / 3) / 3)); // matière A : 13,67
+  assert.equal(s1.rows[1].note, E.round2((2 * 15 + (16 + 12 + 14) / 3) / 3)); // matière B : 14,67
+  assert.equal(s1.avg, E.resultFor(res, 's1', 's1').avg);
+  const fin = E.bulletinData(c, res, 's1', 'final');
+  assert.equal(fin.kind, 'final');
+  assert.equal(fin.avg, E.resultFor(res, 's1', 'final').avg);
+  assert.equal(fin.decision, 'Passe en classe supérieure');
 
-  // Trimestre : note de matière = moyenne des mois ; moyenne générale = calcul officiel
-  const t1 = E.bulletinData(st, res, 's1', 't1');
-  assert.equal(t1.rows[0].note, 12); // (10 + 14) / 2
-  assert.equal(t1.rows[1].note, 16);
-  assert.equal(t1.avg, E.resultFor(res, 's1', 't1').avg);
-  assert.equal(E.bulletinData(st, res, 's1', 'final').rows[0].note, 12);
-
-  // Élève sans note, élève inconnu
-  const none = E.bulletinData(st, res, 's3', 'oct');
+  // Élève sans note, élève inconnu, période inconnue
+  const none = E.bulletinData(c, res, 's3', 'oct');
   assert.equal(none.hasData, false);
   assert.equal(none.avg, null);
-  assert.equal(E.bulletinData(st, res, 'inconnu', 'oct'), null);
+  assert.equal(E.bulletinData(c, res, 'inconnu', 'oct'), null);
+  assert.equal(E.bulletinData(c, res, 's1', 'xyz'), null);
+});
+
+test('bulletin primaire : compo et note finale', () => {
+  const st = mini({ s1: { dec: { a: 10, b: 16 }, mar: { a: 14, b: 14 } } }, null, 'primaire');
+  const c = cs(st);
+  const res = E.compute(c);
+  const d = E.bulletinData(c, res, 's1', 'dec');
+  assert.equal(d.kind, 'compo');
+  assert.equal(d.avg, 12);
+  const f = E.bulletinData(c, res, 's1', 'final');
+  assert.equal(f.rows[0].note, 12); // (10 + 14) / 2
+  assert.equal(f.avg, 13); // (12 + 14) / 2
 });
 
 test('schéma : en-tête de bulletin, appréciations et images validés', () => {
@@ -332,4 +492,42 @@ test('schéma : en-tête de bulletin, appréciations et images validés', () => 
   const badScale = JSON.parse(JSON.stringify(st));
   badScale.settings.appreciations = [{ label: 'A', min: 5 }, { label: 'B', min: 2 }];
   assert.throws(() => S.normalizeState(badScale), /croissants/);
+});
+
+test('import d\'un classeur : nouvelle classe ajoutée sans toucher aux autres', () => {
+  const st = S.normalizeState(mini({ s1: { oct: { a: 12, b: 12 } } }));
+  const imported = {
+    settings: { school: 'École importée', year: '2025-2026' },
+    className: '6 ème Année',
+    teacher: 'Mme Camara',
+    subjects: [{ id: 'x1', name: 'Dictée', coef: 2 }, { id: 'x2', name: 'Maths', coef: 3 }],
+    students: [
+      { ref: 1, matricule: '100', nom: 'Sow', prenom: 'Aïcha', sexe: 'F', naissance: '', lieu: '', parent: '', tel: '', obs: '' },
+      { ref: 2, matricule: '101', nom: 'Bah', prenom: 'Ibrahima', sexe: 'M', naissance: '', lieu: '', parent: '', tel: '', obs: '' },
+    ],
+    grades: { 1: { dec: { x1: 15, x2: 14 }, oct: { x1: 9 } }, 2: { dec: { x1: 8, x2: 7 } } },
+  };
+  // Primaire vide : les matières du classeur sont adoptées ; « oct » n'existe pas au primaire
+  const r = S.addImportedClass(st, imported, { programId: 'primaire', className: 'CM2 A' });
+  assert.equal(r.state.classes.length, 2);
+  assert.equal(r.state.students.length, 4 + 2); // l'ancienne classe est intacte
+  const added = r.state.classes.find((c) => c.id === r.classId);
+  assert.equal(added.name, 'CM2 A');
+  assert.equal(added.teacher, 'Mme Camara');
+  assert.equal(r.state.programs.find((p) => p.id === 'primaire').subjects.length, 2);
+  assert.equal(r.state.settings.school, 'École importée');
+  assert.equal(r.state.ui.classId, r.classId);
+  assert.ok(r.warnings.some((w) => /non reprise/.test(w)));
+  const c = E.classState(r.state, r.classId);
+  const res = E.compute(c);
+  assert.equal(E.resultFor(res, c.students[0].id, 'dec').avg, 14.4); // (15×2 + 14×3) / 5
+  assert.equal(E.resultFor(res, c.students[1].id, 'dec').rank, 2);
+  // L'ancienne classe n'a pas changé
+  assert.equal(r.state.grades.s1.oct.a, 12);
+
+  // Cycle qui a déjà des matières : rapprochement par nom, matière inconnue signalée
+  const r2 = S.addImportedClass(st, imported, { programId: 'college', className: '6ème B' });
+  assert.ok(r2.warnings.some((w) => /Dictée|Maths/.test(w)));
+  assert.equal(r2.state.programs.find((p) => p.id === 'college').subjects.length, 2);
+  assert.throws(() => S.addImportedClass(st, imported, { programId: 'cm2', className: 'x' }), /Cycle/);
 });

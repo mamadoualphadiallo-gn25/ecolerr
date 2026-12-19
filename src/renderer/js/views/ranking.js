@@ -7,21 +7,27 @@
     title: 'Classement',
 
     actions() {
-      return `<button class="btn" data-act="pdf">${EC.icon('print')} Enregistrer en PDF</button>
+      return `<button class="btn" data-act="print">${EC.icon('print')} Imprimer…</button>
+        <button class="btn" data-act="pdf">${EC.icon('download')} Enregistrer en PDF</button>
         <button class="btn" data-act="xlsx">${EC.icon('download')} Exporter vers Excel</button>`;
     },
     bindActions(box) {
-      box.querySelector('[data-act="pdf"]').addEventListener('click', () => EC.printPdf('Classement ' + E.PERIOD_BY_KEY[EC.app.ui.period].label, false));
-      box.querySelector('[data-act="xlsx"]').addEventListener('click', EC.exportExcel);
+      const need = () => EC.cs() || (EC.toast('Créez d\'abord une classe.', 'error'), false);
+      const name = () => `Classement ${EC.cs().settings.classe} ${EC.model().byKey[EC.app.ui.period || EC.defaultPeriod()].label}`;
+      box.querySelector('[data-act="print"]').addEventListener('click', () => need() && EC.printNow(false));
+      box.querySelector('[data-act="pdf"]').addEventListener('click', () => need() && EC.printPdf(name(), false));
+      box.querySelector('[data-act="xlsx"]').addEventListener('click', () => need() && EC.exportExcel());
     },
 
     render(root) {
-      const st = EC.app.state;
+      if (EC.needClass(root)) return;
+      const st = EC.cs();
       const ui = EC.app.ui;
+      const model = EC.model();
       const res = EC.compute();
       if (!ui.period || !res.periods[ui.period]) ui.period = EC.defaultPeriod();
       const key = ui.period;
-      const label = E.PERIOD_BY_KEY[key].label;
+      const label = model.byKey[key].label;
       const ranking = E.rankingList(res, key);
       const stats = E.classStats(st, res, key);
       const maxMention = Math.max(1, ...stats.mentions.map((m) => m.count));
@@ -31,7 +37,7 @@
         <div class="print-title"><h2>Classement par ordre de mérite — ${EC.esc(label)}</h2><p>${EC.esc(EC.contextLine())}</p></div>
         <div class="toolbar no-print">
           <label class="field" style="grid-auto-flow:column;align-items:center;gap:8px"><span>Période</span>
-            <select id="period">${E.PERIODS.map((p) => `<option value="${p.key}" ${p.key === key ? 'selected' : ''}>${EC.esc(p.label)}</option>`).join('')}</select></label>
+            <select id="period">${model.periods.map((p) => `<option value="${p.key}" ${p.key === key ? 'selected' : ''}>${EC.esc(p.label)}</option>`).join('')}</select></label>
           <span class="hint">Les élèves à égalité partagent le même rang ; le rang suivant est sauté.</span>
         </div>
         <div class="split fill">
@@ -45,7 +51,7 @@
                         <td class="avg ${E.gradeBand(r.avg, st.settings)}">${EC.fmt(r.avg)}</td><td class="t ${E.gradeBand(r.avg, st.settings)}">${EC.esc(r.mention)}</td>
                         <td class="t ${r.avg >= st.settings.threshold ? 'dec-ok' : 'dec-ko'}">${EC.esc(r.decision)}</td></tr>`)
                       .join('')
-                  : `<tr><td colspan="6" class="empty-row">Aucune moyenne pour « ${EC.esc(label)} ». Saisissez des notes dans l'écran « Saisie des notes ».</td></tr>`
+                  : `<tr><td colspan="6" class="empty-row">Aucune moyenne pour « ${EC.esc(label)} ». Saisissez les notes de toutes les matières dans « Saisie des notes » (une moyenne exige toutes les notes).</td></tr>`
               }</tbody>
             </table>
           </div>

@@ -22,7 +22,7 @@
     const line = pts.length > 1 ? `<polyline fill="none" stroke="var(--brand-2)" stroke-width="2.2" points="${pts.map((p) => `${x(p.i)},${y(p.v)}`).join(' ')}"/>` : '';
     const dots = pts.map((p) => `<circle cx="${x(p.i)}" cy="${y(p.v)}" r="3.6" fill="var(--accent)"><title>${EC.esc(points[p.i].label)} : ${EC.fmt(p.v)}</title></circle>`).join('');
     const labels = points.map((p, i) => `<text x="${x(i)}" y="${h - 5}" text-anchor="middle" font-size="9" fill="currentColor" opacity=".7">${EC.esc(p.label.slice(0, 3))}</text>`).join('');
-    return `<svg class="spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="Évolution des moyennes mensuelles">${grid}${thr}${line}${dots}${labels}</svg>`;
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="Évolution des moyennes">${grid}${thr}${line}${dots}${labels}</svg>`;
   }
 
   EC.views.card = {
@@ -34,12 +34,15 @@
     bindActions(box) {
       box.querySelector('[data-act="pdf"]').addEventListener('click', () => {
         const s = EC.app.state.students.find((x) => x.id === EC.app.ui.studentId);
+        if (!EC.cs()) return;
         EC.printPdf('Fiche ' + (s ? `${s.nom} ${s.prenom}` : 'élève'), false);
       });
     },
 
     render(root) {
-      const st = EC.app.state;
+      if (EC.needClass(root)) return;
+      const st = EC.cs();
+      const model = EC.model();
       const ui = EC.app.ui;
       const res = EC.compute();
       if (!res.list.length) {
@@ -57,14 +60,14 @@
         const r = E.resultFor(res, s.id, p.key);
         const has = E.isNum(r.avg);
         const band = has ? E.gradeBand(r.avg, st.settings) : '';
-        const strong = p.kind !== 'month';
+        const strong = !p.entry || p.kind === 'compo';
         return `<tr style="${strong ? 'font-weight:650' : ''}"><td class="t" style="${strong ? 'background:var(--surface-2)' : ''}">${EC.esc(p.label)}</td><td class="avg ${band}">${has ? EC.fmt(r.avg) : ''}</td>
           <td class="c">${has ? `${r.rank} / ${r.of}` : ''}</td><td class="t ${band}">${has ? EC.esc(r.mention) : ''}</td>
           <td class="t ${has ? (r.avg >= st.settings.threshold ? 'dec-ok' : 'dec-ko') : ''}">${has ? EC.esc(r.decision) : ''}</td></tr>`;
       };
 
-      const monthsWithGrades = E.MONTHS.filter((m) => sub.some((x) => E.isNum(((st.grades[s.id] || {})[m.key] || {})[x.id])));
-      const points = E.MONTHS.map((m) => ({ label: m.label, v: E.resultFor(res, s.id, m.key).avg }));
+      const monthsWithGrades = model.entries.filter((m) => sub.some((x) => E.isNum(((st.grades[s.id] || {})[m.key] || {})[x.id])));
+      const points = model.entries.map((m) => ({ label: m.short, v: E.resultFor(res, s.id, m.key).avg }));
 
       root.innerHTML = `
         <div class="toolbar no-print">
@@ -81,16 +84,16 @@
             <div><span>Lieu de naissance</span><b>${EC.esc(s.lieu || '—')}</b></div>
             <div><span>Parent / Tuteur</span><b>${EC.esc(s.parent || '—')}</b></div>
             <div><span>Téléphone</span><b>${EC.esc(s.tel || '—')}</b></div>
-            <div><span>Titulaire</span><b>${EC.esc(st.settings.teacher || '—')}</b></div>
+            <div><span>Classe</span><b>${EC.esc(st.settings.classe)}${st.settings.teacher ? ' · ' + EC.esc(st.settings.teacher) : ''}</b></div>
           </div>
           <h3>Résultats par période</h3>
           <div class="table-wrap" style="box-shadow:none"><table><thead><tr><th style="text-align:left">Période</th><th>Moyenne /20</th><th>Rang</th><th>Mention</th><th>Décision</th></tr></thead>
-            <tbody>${E.PERIODS.map(periodRow).join('')}</tbody></table></div>
-          <h3>Évolution des moyennes mensuelles</h3>
+            <tbody>${model.periods.map(periodRow).join('')}</tbody></table></div>
+          <h3>Évolution des moyennes ${model.model === 'compo3' ? 'des compositions' : 'mensuelles'}</h3>
           ${sparkline(points, st.settings.threshold)}
           ${
             monthsWithGrades.length && sub.length
-              ? `<h3>Notes par matière</h3><div class="table-wrap" style="box-shadow:none"><table><thead><tr><th style="text-align:left">Matière</th><th>Coef</th>${monthsWithGrades.map((m) => `<th>${EC.esc(m.label.slice(0, 4))}.</th>`).join('')}</tr></thead>
+              ? `<h3>Notes par matière</h3><div class="table-wrap" style="box-shadow:none"><table><thead><tr><th style="text-align:left">Matière</th><th>Coef</th>${monthsWithGrades.map((m) => `<th>${EC.esc(m.short.length > 6 ? m.short.slice(0, 4) + '.' : m.short)}</th>`).join('')}</tr></thead>
               <tbody>${sub.map((x) => `<tr><td class="t">${EC.esc(x.name)}</td><td class="c">${EC.fmtGrade(x.coef)}</td>${monthsWithGrades.map((m) => { const v = ((st.grades[s.id] || {})[m.key] || {})[x.id]; return `<td class="c ${E.isNum(v) && v < st.settings.threshold ? 'dec-ko' : ''}">${E.isNum(v) ? EC.fmtGrade(v) : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`
               : ''
           }

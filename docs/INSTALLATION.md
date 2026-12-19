@@ -28,14 +28,15 @@ Téléchargez `Ecolerr-Portable.exe` et lancez-le directement (clé USB possible
 
 ## Premier lancement
 
-- Pour reprendre une classe existante : **Importer mon classeur Excel** (écran d'accueil ou `Ctrl+O`).
-- Sinon : **Commencer de zéro** → Paramètres.
+- Pour reprendre une classe existante : **Importer mon classeur Excel** (`Ctrl+O`) ; elle devient une nouvelle classe du cycle choisi.
+- Sinon : **Paramètres** → ajoutez vos classes et vos matières dans chaque cycle (maternelle, primaire, collège, lycée SM/SE/SS).
 
 ## Mettre à jour
 
 1. Téléchargez le nouveau `Ecolerr-Setup.exe` depuis *Releases* (menu **Aide → Rechercher une mise à jour** ouvre la page).
 2. Lancez-le : il remplace l'ancienne version. **Vos données sont conservées.**
 3. Par précaution, créez une sauvegarde avant (`Ctrl+S`).
+4. De la version 1.0 à la version 1.1 : vos données (une classe) sont converties automatiquement en école ; la classe devient une classe du **primaire** et une copie de l'ancien fichier est placée dans le dossier des sauvegardes (nom contenant « avant-mise-a-jour »).
 
 ## Désinstaller
 

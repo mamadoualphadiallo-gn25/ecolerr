@@ -18,7 +18,8 @@ contextBridge.exposeInMainWorld('ecolerr', {
   restoreBackupFile: () => invoke('backup:restore-file'),
 
   pickExcelImport: () => invoke('excel:import-pick'),
-  exportExcel: (period) => invoke('excel:export', period),
+  exportExcel: (opts) => invoke('excel:export', opts),
+  exportSchool: (opts) => invoke('excel:export-school', opts),
 
   printPdf: (opts) => invoke('print:pdf', opts),
   printDialog: (opts) => invoke('print:dialog', opts),

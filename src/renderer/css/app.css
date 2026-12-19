@@ -113,6 +113,10 @@ h1, h2, h3 { font-family: "Segoe UI Variable Display", "Segoe UI Semibold", "Seg
 .brand strong { display: block; font-size: 18px; letter-spacing: .3px; }
 .brand span { font-size: 12px; color: #aebbd0; }
 #nav { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.class-switch { padding: 0 6px 6px; display: grid; gap: 4px; }
+.class-switch label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #8fa0bb; }
+.class-switch select { width: 100%; background: rgba(255, 255, 255, .12); color: #fff; border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px; padding: 7px 8px; font-weight: 600; }
+.class-switch select option, .class-switch select optgroup { color: #111; background: #fff; }
 .nav-group { margin: 14px 10px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #8fa0bb; }
 .nav-btn {
   display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
@@ -310,7 +314,7 @@ dialog::backdrop { background: rgba(10, 15, 25, .55); }
 .list-plain li:last-child { border-bottom: 0; }
 
 @media (max-width: 1180px) { .split { grid-template-columns: 1fr; } .split > .table-wrap { max-height: none; } }
-@media (max-width: 980px) { :root { --side-w: 72px; } .brand div, .nav-btn span, .nav-group, .save-status span { display: none; } .nav-btn { justify-content: center; } }
+@media (max-width: 980px) { :root { --side-w: 72px; } .class-switch, .brand div, .nav-btn span, .nav-group, .save-status span { display: none; } .nav-btn { justify-content: center; } }
 
 /* ---------- Impression / PDF ---------- */
 @media print {
@@ -400,3 +404,5 @@ dialog::backdrop { background: rgba(10, 15, 25, .55); }
 
 .bl-table.dense th, .bl-table.dense td { height: 6.4mm; padding: .3mm 2mm; font-size: 10.5pt; }
 .bl-table.dense thead th { height: 7mm; }
+
+.avg.incomplete { color: var(--muted); font-size: 12px; font-weight: 500; }

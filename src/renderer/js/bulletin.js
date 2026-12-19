@@ -3,7 +3,7 @@
   'use strict';
   const EC = window.EC;
 
-  const TITLES = { month: 'BULLETIN DE NOTES MENSUEL', term: 'BULLETIN DE NOTES DU TRIMESTRE', final: 'BULLETIN DE NOTES ANNUEL' };
+  const TITLES = { month: 'BULLETIN DE NOTES MENSUEL', compo: 'BULLETIN DE NOTES DU TRIMESTRE', semester: 'BULLETIN DE NOTES DU SEMESTRE', final: 'BULLETIN DE NOTES ANNUEL' };
   const AVATAR =
     '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="#e4e4e4"/><circle cx="32" cy="25" r="11" fill="#fff"/><path d="M10 54c3-12 13-17 22-17s19 5 22 17a32 32 0 0 1-44 0z" fill="#fff"/></svg>';
 
@@ -30,8 +30,7 @@
 
   /** @param d données de Engine.bulletinData ; @param opts { date, stamp } */
   EC.bulletinHtml = (d, opts) => {
-    const st = EC.app.state;
-    const s = st.settings;
+    const s = EC.cs().settings; // réglages de l'école + de la classe affichée
     const b = s.bulletin;
     const esc = EC.esc;
     const stu = d.student;
@@ -76,7 +75,7 @@
       <table class="bl-table ${d.rows.length > 10 ? 'dense' : ''}">
         <thead><tr><th style="width:7%">N</th><th>MATIÈRES</th><th style="width:17%">COEFFICIENT</th><th style="width:13%">NOTES</th><th style="width:25%">APPRÉCIATION</th></tr></thead>
         <tbody>${rows}</tbody>
-        <tfoot><tr><td></td><td class="subj">TOTAUX</td><td class="c">${d.totalCoef ? EC.fmtGrade(d.totalCoef) : ''}</td><td class="c">${d.kind === 'month' && d.totalCoef ? EC.fmt(d.totalPoints, d.totalPoints % 1 ? 2 : 0) : ''}</td><td></td></tr></tfoot>
+        <tfoot><tr><td></td><td class="subj">TOTAUX</td><td class="c">${d.totalCoef ? EC.fmtGrade(d.totalCoef) : ''}</td><td class="c">${(d.kind === 'month' || d.kind === 'compo') && d.totalCoef ? EC.fmt(d.totalPoints, d.totalPoints % 1 ? 2 : 0) : ''}</td><td></td></tr></tfoot>
       </table>
       <div class="bl-sum">
         <div><span>MOYENNE GÉNÉRALE :</span> <b>${d.hasData ? EC.fmt(d.avg) + ' / 20' : ''}</b></div>

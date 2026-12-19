@@ -14,8 +14,9 @@ function tmp() {
 function sample(n = 3) {
   const st = S.defaultState();
   st.settings.school = 'École Test';
-  st.settings.subjects = [{ id: 'a', name: 'Maths', coef: 2 }];
-  st.students = Array.from({ length: n }, (_, i) => ({ id: 's' + i, nom: 'Nom' + i, prenom: 'P' + i, sexe: 'M', matricule: String(i) }));
+  st.programs.find((p) => p.id === 'college').subjects = [{ id: 'a', name: 'Maths', coef: 2 }];
+  st.classes = [{ id: 'c1', name: '6A', programId: 'college', teacher: '' }];
+  st.students = Array.from({ length: n }, (_, i) => ({ id: 's' + i, classId: 'c1', nom: 'Nom' + i, prenom: 'P' + i, sexe: 'M', matricule: String(i) }));
   st.grades = { s0: { oct: { a: 14.5 } } };
   return st;
 }
@@ -125,4 +126,25 @@ test('rotation : au plus ' + MAX_BACKUPS + ' sauvegardes conservées', () => {
     fs.renameSync(f, f.replace('.ecolerr-backup', `-${i}-manuelle.ecolerr-backup`));
   }
   assert.ok(store.listBackups().length <= MAX_BACKUPS + 1);
+});
+
+test('données de la version 1 : copie de sécurité avant conversion, puis conversion en école', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ecolerr-v1-'));
+  const v1 = {
+    version: 1,
+    settings: { school: 'Ecole', classe: '6 ème', subjects: [{ id: 'm1', name: 'Maths', coef: 2 }] },
+    students: [{ id: 'e1', matricule: '1', nom: 'Sow', prenom: 'Awa' }],
+    grades: { e1: { dec: { m1: 15 } } },
+  };
+  fs.writeFileSync(path.join(dir, 'ecolerr-data.json'), JSON.stringify(v1));
+  const st = new Store(dir);
+  const r = st.load();
+  assert.equal(r.state.version, 2);
+  assert.equal(r.state.classes.length, 1);
+  assert.equal(r.state.classes[0].programId, 'primaire');
+  assert.equal(r.state.students[0].classId, r.state.classes[0].id);
+  const bk = st.listBackups().filter((b) => /avant-mise-a-jour/.test(b.name));
+  assert.equal(bk.length, 1);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'backups', bk[0].name), 'utf8'));
+  assert.equal(saved.version, 1);
 });

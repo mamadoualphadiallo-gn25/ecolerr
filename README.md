@@ -1,8 +1,11 @@
 # Ecolerr
 
-Logiciel de **gestion scolaire** pour Windows : inscription des élèves, saisie des notes mois par mois, moyennes par trimestre et par année, rangs, mentions, décisions, classements, statistiques de classe et fiches de résultats individuelles.
+Logiciel de **gestion scolaire** pour Windows, pour **toute l'école** : maternelle, primaire, collège et lycée (options SM, SE, SS). Plusieurs classes par cycle, matières et coefficients par cycle, saisie des notes, moyennes, rangs, mentions, décisions, classements par ordre de mérite, bulletins officiels (un élève ou toute la classe) et **export de la base de l'école** (Excel ou JSON) pour l'envoyer à un autre système.
 
-Ecolerr reprend et remplace le classeur Excel « NOTE … » (onglets *Parametre, Inscription, Octobre → Juin, Trimestres, Note Finale, Classement, Fiche élève*) en conservant **exactement les mêmes règles de calcul**.
+Méthodes de calcul par cycle :
+
+- **Maternelle et primaire** : 3 compositions par an (décembre, mars, juin) ; note finale = moyenne des moyennes des compositions.
+- **Collège et lycée** : une note par matière et par mois (octobre → juin) ; janvier = Compo 1, juin = Compo 2 ; moyennes de semestre puis moyenne de fin d'année.
 
 ## Télécharger et installer
 
@@ -16,12 +19,13 @@ Détails : [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ## Utilisation en bref
 
-1. **Paramètres** : école, classe, année, matières et coefficients (12 max), seuil de réussite, mentions.
-2. **Élèves** : un élève par ligne (500 max) ; collage possible depuis Excel.
-3. **Saisie des notes** : choisir le mois, saisir les notes sur 20 ; moyenne, rang, mention et décision sont calculés en direct.
-4. **Trimestres et année**, **Classement**, **Fiche élève** : automatiques ; export PDF et Excel.
-5. **Bulletins de notes** : bulletin officiel (mensuel, trimestriel ou annuel) avec en-tête, logo, **cachet et signature** ; impression ou PDF pour **un élève** ou pour **toute la classe** (un bulletin par page A4).
-6. **Importer mon classeur Excel** (Fichier → Importer, `Ctrl+O`) pour reprendre une classe existante.
+1. **Paramètres** : école, année ; pour chaque cycle (et chaque option du lycée) : **classes** et **matières avec coefficients** (appliquées automatiquement à toutes les classes du cycle).
+2. **Classe** : le sélecteur en haut du menu change la classe de tous les écrans.
+3. **Élèves** (500 max par classe) ; collage possible depuis Excel.
+4. **Saisie des notes** : compositions (maternelle/primaire) ou mois d'octobre à juin (collège/lycée).
+5. **Résultats**, **Classement** (ordre de mérite par mois, composition, semestre ou fin d'année), **Fiche élève** : automatiques ; impression, PDF et Excel.
+6. **Bulletins de notes** : par période, pour **un élève** ou **toute la classe** (un bulletin par page A4), avec en-tête, logo, **cachet et signature**.
+7. **Données** : importer un classeur Excel comme nouvelle classe ; exporter une classe ; **exporter toute l'école** (Excel ou JSON).
 
 Aide intégrée : menu **Aide** (`F1`).
 
@@ -39,7 +43,7 @@ Détails : [docs/DONNEES.md](docs/DONNEES.md).
 - Compilation locale, GitHub Actions, publication d'une version : [docs/DEVELOPPEMENT.md](docs/DEVELOPPEMENT.md).
 
 ```
-src/core/       moteur de calcul (engine.js) et validation des données (schema.js)
+src/core/       moteur de calcul (engine.js), données et migration (schema.js), export base de données (dbexport.js)
 src/main/       processus principal Electron : fenêtres, stockage, sauvegardes, Excel, PDF
 src/renderer/   interface (écrans dans js/views/)
 tests/          tests automatiques (node --test)
