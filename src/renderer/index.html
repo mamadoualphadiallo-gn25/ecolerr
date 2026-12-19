@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ecolerr — Gestion scolaire</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar" class="no-print" aria-label="Navigation principale">
+      <div class="brand">
+        <img src="assets/logo.png" alt="" width="38" height="38">
+        <div><strong>Ecolerr</strong><span>Gestion scolaire</span></div>
+      </div>
+      <div class="class-switch">
+        <label for="classSel">Classe</label>
+        <select id="classSel" aria-label="Classe affichée"></select>
+      </div>
+      <nav id="nav"></nav>
+      <div class="sidebar-foot">
+        <div id="saveStatus" class="save-status" role="status" aria-live="polite"></div>
+        <button id="themeBtn" class="ghost-light" type="button" title="Changer de thème"></button>
+      </div>
+    </aside>
+    <main id="main">
+      <header id="topbar" class="no-print">
+        <div class="titles">
+          <h1 id="pageTitle">Ecolerr</h1>
+          <p id="pageContext"></p>
+        </div>
+        <div id="pageActions" class="page-actions"></div>
+      </header>
+      <div id="banner"></div>
+      <section id="view" tabindex="-1" aria-live="polite"></section>
+    </main>
+  </div>
+  <div id="toasts" aria-live="polite"></div>
+  <dialog id="dlg"></dialog>
+
+  <script src="../core/engine.js"></script>
+  <script src="../core/schema.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/bulletin.js"></script>
+  <script src="js/views/dashboard.js"></script>
+  <script src="js/views/students.js"></script>
+  <script src="js/views/grades.js"></script>
+  <script src="js/views/results.js"></script>
+  <script src="js/views/ranking.js"></script>
+  <script src="js/views/card.js"></script>
+  <script src="js/views/bulletins.js"></script>
+  <script src="js/views/settings.js"></script>
+  <script src="js/views/data.js"></script>
+  <script src="js/views/help.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
