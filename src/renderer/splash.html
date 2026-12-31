@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'">
+  <title>Ecolerr</title>
+  <style>
+    html,body{margin:0;height:100%;overflow:hidden;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-app-region:drag}
+    body{display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f4efe3;
+      background:radial-gradient(120% 140% at 15% 0%,#2b4a78 0%,#17273f 55%,#101b2d 100%)}
+    img{width:96px;height:96px;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35))}
+    h1{margin:18px 0 2px;font-size:34px;font-weight:650;letter-spacing:.5px}
+    p{margin:0;font-size:14px;color:#c9d3e3;letter-spacing:.3px}
+    .bar{margin-top:34px;width:220px;height:3px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
+    .bar i{display:block;height:100%;width:40%;border-radius:3px;background:#e0a63a;animation:run 1.15s ease-in-out infinite}
+    @keyframes run{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+    small{position:absolute;bottom:14px;color:#8fa0bb;font-size:12px}
+  </style>
+</head>
+<body>
+  <img src="assets/logo.png" alt="">
+  <h1>Ecolerr</h1>
+  <p>Gestion scolaire</p>
+  <div class="bar"><i></i></div>
+  <small id="v"></small>
+  <script src="splash.js"></script>
+</body>
+</html>

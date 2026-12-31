@@ -1,0 +1,45 @@
+# Configuration de l'empaquetage Windows (electron-builder).
+appId: com.ecolerr.desktop
+productName: Ecolerr
+copyright: Copyright © 2026 Ecolerr
+directories:
+  output: dist
+  buildResources: build
+files:
+  - src/**/*
+  - package.json
+  - "!**/*.map"
+  - "!**/*.md"
+asar: true
+compression: normal
+# Les données utilisateur (%APPDATA%\Ecolerr) ne sont jamais dans le paquet.
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  legalTrademarks: Ecolerr
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Ecolerr
+  runAfterFinish: true
+  # Désinstaller ne supprime JAMAIS les données des élèves.
+  deleteAppDataOnUninstall: false
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  uninstallDisplayName: Ecolerr
+  language: "1036"
+  artifactName: Ecolerr-Setup.${ext}
+portable:
+  artifactName: Ecolerr-Portable.${ext}
+# Prévu pour plus tard (non testé) : cibles Linux / macOS
+# linux: { target: [AppImage], icon: build/icon.png, category: Education }
+# mac:   { target: [dmg], icon: build/icon.png, category: public.app-category.education }
