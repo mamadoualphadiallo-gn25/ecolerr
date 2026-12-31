@@ -14,13 +14,14 @@
           <h3>Les étapes</h3>
           <ol>
             <li><b>Paramètres</b> — nom de l'école et année. Choisissez un <b>cycle</b> (maternelle, primaire, collège, lycée SM / SE / SS) : ajoutez ses <b>classes</b> et ses <b>matières avec coefficients</b>. Les matières d'un cycle s'appliquent automatiquement à toutes ses classes.</li>
+            <li><b>Rechercher un élève</b> — la barre « Rechercher un élève » (menu de gauche, ou <kbd>Ctrl</kbd>+<kbd>K</kbd>) trouve un élève de <b>toute l'école</b> par son <b>matricule</b> ou son nom, quelle que soit sa classe. <kbd>Entrée</kbd> ouvre sa fiche ; <kbd>Ctrl</kbd>+<kbd>Entrée</kbd> ou le bouton « Bulletin » ouvre son bulletin.</li>
             <li><b>Choisir la classe</b> — le sélecteur « Classe » en haut du menu de gauche change la classe de tous les écrans.</li>
-            <li><b>Élèves</b> — un élève par ligne (500 maximum par classe). Vous pouvez coller une liste copiée depuis Excel.</li>
+            <li><b>Élèves</b> — un élève par ligne (500 maximum par classe). Vous pouvez coller une liste copiée depuis Excel. Chaque élève doit avoir un <b>matricule unique</b> (imprimé sur son bulletin) : un matricule du type 26-0001 est proposé automatiquement, et « Générer les matricules manquants » complète ceux qui manquent.</li>
             <li><b>Saisie des notes</b> — maternelle et primaire : 3 compositions (décembre, mars, juin). Collège et lycée : un onglet par mois, d'octobre à juin. Les notes sont sur 20. Un chiffre « 5/7 » dans la colonne Moyenne indique des notes manquantes : <b>chaque élève doit avoir une note dans chaque matière</b> pour avoir une moyenne.</li>
-            <li><b>Résultats</b> — maternelle/primaire : compositions et note finale ; collège/lycée : semestre 1, semestre 2 et moyenne de fin d'année. Rien à saisir, tout est calculé. Boutons <i>Imprimer</i>, <i>PDF</i> et <i>Excel</i>.</li>
+            <li><b>Résultats</b> — maternelle/primaire : compositions et note finale ; collège/lycée : semestre 1, semestre 2 et moyenne de fin d'année. Rien à saisir, tout est calculé. Les élèves sont classés par <b>ordre de mérite</b> (rang 1 en premier). Boutons <i>Imprimer</i>, <i>PDF</i> et <i>Excel</i>.</li>
             <li><b>Classement</b> — ordre de mérite pour n'importe quelle période (chaque mois, composition, semestre, fin d'année), à imprimer ou exporter.</li>
             <li><b>Fiche élève</b> — tous les résultats d'un élève sur une page, à enregistrer en PDF.</li>
-            <li><b>Bulletins de notes</b> — choisissez la période (mois, composition, semestre ou fin d'année), puis « Un seul élève » ou « Toute la classe » (un bulletin par page A4), et <i>Imprimer</i> ou <i>Enregistrer en PDF</i>.</li>
+            <li><b>Bulletins de notes</b> — choisissez la période (mois, composition, semestre ou fin d'année), puis « Un seul élève » ou « Toute la classe » (un bulletin par page A4, en ordre de mérite par défaut ; le matricule figure sur chaque bulletin), et <i>Imprimer</i> ou <i>Enregistrer en PDF</i>.</li>
             <li><b>Paramètres → Bulletin de notes</b> — IRE, DEP/DCE, devise, ville, titre du signataire, couleur du tableau, <b>logo</b>, <b>cachet</b> et <b>signature</b>.</li>
             <li><b>Données et sauvegardes</b> — importer un classeur Excel comme nouvelle classe, exporter une classe, et <b>exporter toute l'école</b> (Excel ou JSON) pour l'envoyer à une autre base de données.</li>
           </ol>

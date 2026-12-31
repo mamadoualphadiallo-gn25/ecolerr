@@ -61,6 +61,16 @@ Les identifiants relient les tables entre elles. Le contenu complet est décrit 
 - Rang : ordre décroissant, ex æquo partagent le rang (1, 2, 2, 4…). Mention : dernière tranche dont le seuil est ≤ moyenne. Décision : moyenne ≥ seuil.
 - Arrondi à 2 décimales.
 
+## Matricules et recherche
+
+- Le matricule d'un élève est imprimé sur son bulletin et figure dans les exports. Il doit être **unique dans toute l'école** ; Ecolerr signale les doublons.
+- Un élève ajouté reçoit automatiquement un matricule de la forme `AA-NNNN` (`26-0001` pour l'année 2026-2027). « Générer les matricules manquants » (écran Élèves) complète les autres ; à l'impression d'un bulletin sans matricule, Ecolerr propose de le générer. Les matricules existants ne sont jamais modifiés.
+- La barre **Rechercher un élève** (`Ctrl+K`) cherche dans toutes les classes : matricule exact d'abord, puis matricule partiel, puis nom ou prénom (accents et majuscules sans importance ; « 260001 » trouve « 26-0001 »).
+
+## Ordre de mérite
+
+Les résultats (écran Résultats), le classement, les bulletins de toute la classe, les feuilles *Semestre 1 / Semestre 2 / Note Finale* (ou *Note Finale* au primaire) de l'export Excel et la table `results` de l'export de l'école sont triés par rang : rang 1 en premier, élèves sans moyenne à la fin. Les feuilles de saisie (mois, compositions) et *Inscription* gardent l'ordre d'inscription pour pouvoir être ré-importées. Dans l'écran Résultats, la case « Ordre de mérite » permet de revenir à l'ordre d'inscription.
+
 ## Mise à jour depuis la version 1
 
 Au premier lancement de la version 1.1, les données de la version 1 (une seule classe) sont converties automatiquement : la classe devient une classe du **primaire** (6ème année) avec ses matières, élèves et notes. Une sauvegarde est faite avant la conversion. Une classe ne peut pas être déplacée d'un cycle à l'autre ; au besoin, exportez-la en Excel et ré-importez-la dans le bon cycle.

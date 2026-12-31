@@ -18,14 +18,21 @@
     let ids;
     if (ui.mode === 'one') ids = ui.studentId && res.position.has(ui.studentId) ? [ui.studentId] : [];
     else {
-      let list = res.list.map((e, i) => ({ id: e.id, i }));
       const p = res.periods[ui.period];
-      if (!ui.includeEmpty) list = list.filter((x) => E.isNum(p.avgs[x.i]));
-      if (ui.order === 'rank') list.sort((a, b) => (p.ranks[a.i] === null) - (p.ranks[b.i] === null) || p.ranks[a.i] - p.ranks[b.i] || a.i - b.i);
-      ids = list.map((x) => x.id);
+      // Ordre de mérite par défaut : rang 1 en premier, élèves sans moyenne à la fin.
+      let order = ui.order === 'list' ? res.list.map((e, i) => i) : E.meritOrder(res, ui.period);
+      if (!ui.includeEmpty) order = order.filter((i) => E.isNum(p.avgs[i]));
+      ids = order.map((i) => res.list[i].id);
     }
     return ids.map((id) => E.bulletinData(st, res, id, ui.period)).filter(Boolean);
   }
+
+  /** Réglages de l'écran des bulletins (créés au besoin, réinitialisés au changement de classe). */
+  EC.blUi = () => {
+    const app = EC.app;
+    if (!app.ui.bl) app.ui.bl = { mode: 'one', period: EC.defaultPeriod(), studentId: null, order: 'rank', includeEmpty: false, date: today(), stamp: true };
+    return app.ui.bl;
+  };
 
   EC.views.bulletins = {
     title: 'Bulletins de notes',
@@ -44,8 +51,24 @@
 
     async output(pdf) {
       const ui = EC.app.ui.bl;
-      const items = selection();
+      let items = selection();
       if (!items.length) return EC.toast('Aucun bulletin à imprimer : saisissez des notes ou cochez « Inclure les élèves sans note ».', 'error');
+      // Chaque bulletin doit porter le matricule de l'élève.
+      const noMat = items.filter((d) => !String(d.student.matricule || '').trim());
+      if (noMat.length) {
+        const ok = await EC.confirm({
+          title: 'Matricule manquant',
+          html: `<p><b>${noMat.length} élève(s)</b> n'ont pas de matricule${noMat.length <= 5 ? ' : ' + EC.esc(noMat.map((d) => d.name).join(', ')) : ''}.</p><p>Chaque bulletin doit porter son matricule. Ecolerr peut en générer automatiquement (de la forme 26-0001, uniques dans toute l'école) ; vous pourrez les modifier dans « Élèves ».</p>`,
+          confirmText: 'Générer et continuer',
+        });
+        if (!ok) return;
+        const ids = new Set(noMat.map((d) => d.student.id));
+        EC.mutate((x) => {
+          for (const s of x.students) if (ids.has(s.id) && !String(s.matricule || '').trim()) s.matricule = EC.Schema.nextMatricule(x);
+        });
+        items = selection();
+        EC.rerender();
+      }
       if (items.length > 1 && !pdf) {
         const ok = await EC.confirm({
           title: `Imprimer ${items.length} bulletins ?`,
@@ -71,10 +94,7 @@
       const st = EC.cs();
       const model = EC.model();
       const res = EC.compute();
-      if (!app.ui.bl) {
-        app.ui.bl = { mode: 'one', period: EC.defaultPeriod(), studentId: null, order: 'list', includeEmpty: false, date: today(), stamp: true };
-      }
-      const ui = app.ui.bl;
+      const ui = EC.blUi();
       if (!res.periods[ui.period]) ui.period = EC.defaultPeriod();
       if (!res.list.length) {
         root.innerHTML = `<div class="card empty"><h2>Aucun élève inscrit</h2><p>Inscrivez les élèves et saisissez des notes pour produire des bulletins.</p><div class="row"><button class="btn primary" data-go>Inscrire des élèves</button></div></div>`;
@@ -99,9 +119,9 @@
               ui.mode === 'one'
                 ? `<div class="field"><span>Élève</span><div class="row" style="gap:6px">
                     <button class="btn icon" data-step="-1" aria-label="Élève précédent" ${idx === 0 ? 'disabled' : ''}>${EC.icon('left')}</button>
-                    <select id="blStudent" style="min-width:280px">${res.list.map((e) => `<option value="${e.id}" ${e.id === ui.studentId ? 'selected' : ''}>${EC.esc(e.name)}</option>`).join('')}</select>
+                    <select id="blStudent" style="min-width:280px">${res.list.map((e) => `<option value="${e.id}" ${e.id === ui.studentId ? 'selected' : ''}>${EC.esc(e.student.matricule ? e.student.matricule + ' — ' : '')}${EC.esc(e.name)}</option>`).join('')}</select>
                     <button class="btn icon" data-step="1" aria-label="Élève suivant" ${idx === res.list.length - 1 ? 'disabled' : ''}>${EC.icon('right')}</button></div></div>`
-                : `<label class="field"><span>Ordre</span><select id="blOrder"><option value="list" ${ui.order === 'list' ? 'selected' : ''}>Ordre d'inscription</option><option value="rank" ${ui.order === 'rank' ? 'selected' : ''}>Par rang (mérite)</option></select></label>
+                : `<label class="field"><span>Ordre</span><select id="blOrder"><option value="rank" ${ui.order !== 'list' ? 'selected' : ''}>Par rang (ordre de mérite)</option><option value="list" ${ui.order === 'list' ? 'selected' : ''}>Ordre d'inscription</option></select></label>
                    <label style="display:flex;gap:6px;align-items:center;padding-bottom:7px"><input type="checkbox" id="blEmpty" ${ui.includeEmpty ? 'checked' : ''}> Inclure les élèves sans note</label>`
             }
             <label class="field"><span>Date du bulletin</span><input type="date" id="blDate" value="${EC.esc(ui.date)}"></label>

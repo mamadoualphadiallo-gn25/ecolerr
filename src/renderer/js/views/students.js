@@ -48,7 +48,7 @@
       if (!EC.cs()) return EC.toast('Créez d\'abord une classe (Paramètres).', 'error');
       if (EC.cs().students.length >= E.MAX_STUDENTS) return EC.toast(`Maximum ${E.MAX_STUDENTS} élèves par classe atteint.`, 'error');
       if (st.students.length >= E.MAX_STUDENTS_TOTAL) return EC.toast(`Maximum ${E.MAX_STUDENTS_TOTAL} élèves dans l'école atteint.`, 'error');
-      const s = { id: EC.Schema.uid('e'), classId: EC.classId(), matricule: '', nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' };
+      const s = { id: EC.Schema.uid('e'), classId: EC.classId(), matricule: EC.Schema.nextMatricule(st), nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' };
       EC.mutate((x) => x.students.push(s));
       EC.app.ui.filter = '';
       this.render(document.getElementById('view'));
@@ -87,6 +87,7 @@
         <div class="toolbar no-print">
           <input type="search" id="q" placeholder="Rechercher un nom, un matricule…" value="${EC.esc(EC.app.ui.filter)}" style="min-width:300px">
           <span class="badge" id="count"></span>
+          <button class="btn small" id="genMat" hidden title="Donne un matricule unique (ex. 26-0001) aux élèves de cette classe qui n'en ont pas">Générer les matricules manquants</button>
           <span class="hint">Astuce : copiez des lignes dans Excel (Matricule, Nom, Prénom, Sexe…) puis collez-les dans une case avec Ctrl+V.</span>
         </div>
         <div class="table-wrap fill">
@@ -120,6 +121,18 @@
       };
       q.addEventListener('input', applyFilter);
       applyFilter();
+
+      const gen = root.querySelector('#genMat');
+      const missing = list.filter((s) => !s.matricule.trim()).length;
+      gen.hidden = !missing;
+      gen.textContent = `Générer les matricules manquants (${missing})`;
+      gen.addEventListener('click', () => {
+        const classId = EC.classId();
+        let n = 0;
+        EC.mutate((x) => (n = EC.Schema.assignMissingMatricules(x, classId)));
+        this.render(document.getElementById('view'));
+        EC.toast(`${n} matricule(s) généré(s). Vous pouvez les modifier dans la colonne « Matricule ».`, 'ok');
+      });
 
       body.addEventListener('change', (e) => {
         const el = e.target.closest('[data-f]');
@@ -187,7 +200,7 @@
                 idx++;
                 return;
               }
-              const fresh = { id: EC.Schema.uid('e'), classId, matricule: '', nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' };
+              const fresh = { id: EC.Schema.uid('e'), classId, matricule: '', _new: true, nom: '', prenom: '', sexe: '', naissance: '', lieu: '', parent: '', tel: '', obs: '' };
               x.students.push(fresh);
               mine.push(fresh);
               added++;
@@ -203,6 +216,10 @@
               }
               s[f] = v;
             });
+            if (s._new) {
+              delete s._new;
+              if (!s.matricule) s.matricule = EC.Schema.nextMatricule(x); // nouvel élève sans matricule collé
+            }
             idx++;
           });
         });

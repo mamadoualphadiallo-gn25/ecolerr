@@ -55,8 +55,7 @@
       const tab = tabs.find((t) => t.key === ui.term);
       const res = EC.compute();
       const p = res.periods[tab.key];
-      const order = res.list.map((e, i) => i);
-      if (ui.sortByRank) order.sort((a, b) => (p.ranks[a] === null) - (p.ranks[b] === null) || p.ranks[a] - p.ranks[b] || a - b);
+      const order = ui.sortByRank ? E.meritOrder(res, tab.key) : res.list.map((e, i) => i);
 
       const colLabel = (k) => 'Moy. ' + model.byKey[k].short;
       const missing = res.list.length - p.counted;
@@ -64,13 +63,13 @@
         <div class="print-title"><h2>Résultats — ${EC.esc(tab.label)}</h2><p>${EC.esc(EC.contextLine())}</p></div>
         <div class="toolbar no-print">
           <div class="tabs" role="tablist">${tabs.map((t) => `<button class="tab" role="tab" data-term="${t.key}" aria-selected="${t.key === tab.key}">${EC.esc(t.label)}</button>`).join('')}</div>
-          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="byRank" ${ui.sortByRank ? 'checked' : ''}> Trier par rang</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="byRank" ${ui.sortByRank ? 'checked' : ''}> Ordre de mérite (par rang)</label>
           <span class="hint">Calcul automatique, rien à saisir. ${EC.esc(hintFor(model, tab))}</span>
         </div>
         ${missing > 0 && res.list.length ? `<p class="hint no-print" style="margin:0 0 8px">${missing} élève(s) sur ${res.list.length} sans moyenne pour cette période (notes manquantes).</p>` : ''}
         <div class="table-wrap fill">
           <table>
-            <thead><tr><th class="sticky-1">N°</th><th class="sticky-2" style="text-align:left">Nom et prénom</th><th style="width:56px">Sexe</th>
+            <thead><tr><th class="sticky-1">N°</th><th style="min-width:90px">Matricule</th><th class="sticky-2" style="text-align:left">Nom et prénom</th><th style="width:56px">Sexe</th>
               ${tab.cols.map((k) => `<th style="min-width:96px">${EC.esc(colLabel(k))}</th>`).join('')}
               <th style="min-width:96px">Moyenne /20</th><th style="width:60px">Rang</th><th style="min-width:110px">Mention</th><th style="min-width:200px">Décision</th></tr></thead>
             <tbody>${
@@ -81,14 +80,14 @@
                       const avg = p.avgs[i];
                       const has = E.isNum(avg);
                       const band = has ? E.gradeBand(avg, st.settings) : '';
-                      return `<tr><td class="sticky-1">${e.number}</td><td class="sticky-2 t">${EC.esc(e.name)}</td><td class="c">${EC.esc(e.student.sexe)}</td>
+                      return `<tr><td class="sticky-1">${e.number}</td><td class="t mat-cell">${EC.esc(e.student.matricule)}</td><td class="sticky-2 t">${EC.esc(e.name)}</td><td class="c">${EC.esc(e.student.sexe)}</td>
                         ${tab.cols.map((k) => { const v = res.periods[k].avgs[i]; return `<td class="avg ${E.isNum(v) ? E.gradeBand(v, st.settings) : ''}">${EC.fmt(v)}</td>`; }).join('')}
                         <td class="avg ${band}">${has ? EC.fmt(avg) : ''}</td><td class="rk">${has ? p.ranks[i] : ''}</td>
                         <td class="t ${band}">${has ? EC.esc(p.mentions[i]) : ''}</td>
                         <td class="t ${has ? (avg >= st.settings.threshold ? 'dec-ok' : 'dec-ko') : ''}">${has ? EC.esc(p.decisions[i]) : ''}</td></tr>`;
                     })
                     .join('')
-                : `<tr><td colspan="${7 + tab.cols.length}" class="empty-row">Aucun élève inscrit dans cette classe.</td></tr>`
+                : `<tr><td colspan="${8 + tab.cols.length}" class="empty-row">Aucun élève inscrit dans cette classe.</td></tr>`
             }</tbody>
           </table>
         </div>`;

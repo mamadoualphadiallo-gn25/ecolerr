@@ -69,3 +69,21 @@ test('école vide et JSON sérialisable', () => {
   assert.doesNotThrow(() => JSON.parse(JSON.stringify(db)));
   assert.ok(DB.readmeLines(db).length > 5);
 });
+
+test('table des résultats en ordre de mérite pour chaque classe et chaque période', () => {
+  const Engine = require('../src/core/engine');
+  const S = require('../src/core/schema');
+  const { buildDatabase } = require('../src/core/dbexport');
+  let st = S.defaultState();
+  st.programs.find((p) => p.id === 'primaire').subjects = [{ id: 'm1', name: 'Maths', coef: 1 }];
+  st.classes = [{ id: 'c1', name: 'CE1', programId: 'primaire', teacher: '' }];
+  st.students = ['A', 'B', 'C', 'D'].map((n, i) => ({ id: 'e' + i, classId: 'c1', matricule: 'M' + i, nom: n, prenom: n }));
+  st.grades = { e0: { dec: { m1: 8 } }, e1: { dec: { m1: 16 } }, e2: { dec: { m1: 12 } } }; // D sans note
+  st = S.normalizeState(st);
+  const db = buildDatabase(st, '2026-01-01T00:00:00Z');
+  const dec = db.tables.results.filter((r) => r.period_key === 'dec');
+  assert.deepEqual(dec.map((r) => r.matricule), ['M1', 'M2', 'M0']);
+  assert.deepEqual(dec.map((r) => r.rank), [1, 2, 3]);
+  const order = Engine.meritOrder(Engine.compute(Engine.classState(st, 'c1')), 'dec');
+  assert.deepEqual(order, [1, 2, 0, 3]);
+});

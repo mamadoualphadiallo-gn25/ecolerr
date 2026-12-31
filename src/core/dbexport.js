@@ -163,6 +163,16 @@ function buildDatabase(state, { exportedAt } = {}) {
     }
   }
 
+  // Résultats en ordre de mérite : par classe, puis par période, puis par rang (sans rang à la fin).
+  const classOrder = new Map(tables.classes.map((c, k) => [c.id, k]));
+  const periodOrder = new Map();
+  Engine.PROGRAMS.forEach((pr) => Engine.periodModel(pr.level).periods.forEach((pe, k) => periodOrder.has(pe.key) || periodOrder.set(pe.key, k)));
+  const rk = (v) => (v === null || v === undefined ? Infinity : v);
+  tables.results = tables.results
+    .map((r, n) => ({ r, n }))
+    .sort((a, b) => classOrder.get(a.r.class_id) - classOrder.get(b.r.class_id) || periodOrder.get(a.r.period_key) - periodOrder.get(b.r.period_key) || (rk(a.r.rank) === rk(b.r.rank) ? a.n - b.n : rk(a.r.rank) < rk(b.r.rank) ? -1 : 1))
+    .map((x) => x.r);
+
   return {
     format: FORMAT,
     version: FORMAT_VERSION,

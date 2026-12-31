@@ -193,3 +193,36 @@ test('base de données de l\'école : export Excel et JSON', { skip }, async () 
   assert.equal(db.tables.students.length, 187);
   assert.equal(db.tables.grades.length, 1309);
 });
+
+test('export : résultats en ordre de mérite, avec le matricule (feuilles de semestre et Classement)', { skip }, async () => {
+  let st = Schema.defaultState();
+  st = Schema.normalizeState(Object.assign(st, {
+    classes: [{ id: 'c1', name: '7ème A', programId: 'college', teacher: '' }],
+    students: [
+      { id: 'e1', classId: 'c1', matricule: 'A1', nom: 'Faible', prenom: 'Un' },
+      { id: 'e2', classId: 'c1', matricule: 'A2', nom: 'Fort', prenom: 'Deux' },
+    ],
+  }));
+  st.programs.find((p) => p.id === 'college').subjects = [{ id: 'm1', name: 'Maths', coef: 1 }];
+  st.grades = { e1: {}, e2: {} };
+  for (const pk of ['oct', 'nov', 'dec', 'jan', 'fev', 'mar', 'avr', 'mai', 'jun']) {
+    st.grades.e1[pk] = { m1: 6 };
+    st.grades.e2[pk] = { m1: 17 };
+  }
+  st = Schema.normalizeState(st);
+  const out = path.join(tmp(), 'merite.xlsx');
+  await excel.exportWorkbook(E.classState(st, 'c1'), out, 's1');
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(out);
+  for (const name of ['Semestre 1', 'Semestre 2', 'Note Finale']) {
+    const ws = wb.getWorksheet(name);
+    assert.equal(ws.getCell('B6').value, 'A2', name + ' : le premier est rang 1');
+    assert.equal(ws.getCell('B7').value, 'A1', name);
+    assert.equal(ws.getCell('A6').value, 2, name + ' : le N° reste le numéro d\'inscription');
+  }
+  const cl = wb.getWorksheet('Classement');
+  assert.equal(cl.getCell('A7').value, 1);
+  assert.equal(cl.getCell('B7').value, 'A2');
+  assert.equal(cl.getCell('B6').value, 'Matricule');
+});

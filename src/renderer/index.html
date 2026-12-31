@@ -18,6 +18,11 @@
         <label for="classSel">Classe</label>
         <select id="classSel" aria-label="Classe affichée"></select>
       </div>
+      <div class="student-search">
+        <label for="gSearch">Rechercher un élève</label>
+        <input id="gSearch" type="search" placeholder="Matricule ou nom…  (Ctrl+K)" autocomplete="off" spellcheck="false" role="combobox" aria-controls="gResults" aria-expanded="false">
+        <div id="gResults" class="gs-list" role="listbox" hidden></div>
+      </div>
       <nav id="nav"></nav>
       <div class="sidebar-foot">
         <div id="saveStatus" class="save-status" role="status" aria-live="polite"></div>
@@ -41,9 +46,11 @@
 
   <script src="../core/engine.js"></script>
   <script src="../core/schema.js"></script>
+  <script src="../core/search.js"></script>
   <script src="js/util.js"></script>
   <script src="js/core.js"></script>
   <script src="js/bulletin.js"></script>
+  <script src="js/search.js"></script>
   <script src="js/views/dashboard.js"></script>
   <script src="js/views/students.js"></script>
   <script src="js/views/grades.js"></script>

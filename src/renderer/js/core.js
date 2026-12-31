@@ -20,7 +20,7 @@
       period: null, // période du « Classement »
       studentId: null, // élève de la « Fiche »
       filter: '',
-      sortByRank: false,
+      sortByRank: true, // résultats en ordre de mérite par défaut
       settingsProgram: null, // cycle affiché dans « Paramètres » (null = celui de la classe active)
     },
   });

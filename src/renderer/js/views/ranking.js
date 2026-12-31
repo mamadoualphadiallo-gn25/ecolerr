@@ -32,6 +32,7 @@
       const stats = E.classStats(st, res, key);
       const maxMention = Math.max(1, ...stats.mentions.map((m) => m.count));
       const g = (v) => (v === null ? '—' : EC.fmt(v));
+      const matOf = new Map(st.students.map((x) => [x.id, x.matricule]));
 
       root.innerHTML = `
         <div class="print-title"><h2>Classement par ordre de mérite — ${EC.esc(label)}</h2><p>${EC.esc(EC.contextLine())}</p></div>
@@ -43,15 +44,15 @@
         <div class="split fill">
           <div class="table-wrap">
             <table>
-              <thead><tr><th style="width:64px">Rang</th><th style="text-align:left;min-width:240px">Nom et prénom</th><th style="width:60px">Sexe</th><th style="min-width:96px">Moyenne /20</th><th style="min-width:110px">Mention</th><th style="min-width:190px">Décision</th></tr></thead>
+              <thead><tr><th style="width:64px">Rang</th><th style="min-width:90px">Matricule</th><th style="text-align:left;min-width:240px">Nom et prénom</th><th style="width:60px">Sexe</th><th style="min-width:96px">Moyenne /20</th><th style="min-width:110px">Mention</th><th style="min-width:190px">Décision</th></tr></thead>
               <tbody>${
                 ranking.length
                   ? ranking
-                      .map((r) => `<tr class="${r.rank <= 3 ? 'rank-' + r.rank : ''}"><td class="rk">${r.rank}</td><td class="t">${EC.esc(r.name)}</td><td class="c">${EC.esc(r.sexe)}</td>
+                      .map((r) => `<tr class="${r.rank <= 3 ? 'rank-' + r.rank : ''}"><td class="rk">${r.rank}</td><td class="t mat-cell">${EC.esc(matOf.get(r.id) || '')}</td><td class="t">${EC.esc(r.name)}</td><td class="c">${EC.esc(r.sexe)}</td>
                         <td class="avg ${E.gradeBand(r.avg, st.settings)}">${EC.fmt(r.avg)}</td><td class="t ${E.gradeBand(r.avg, st.settings)}">${EC.esc(r.mention)}</td>
                         <td class="t ${r.avg >= st.settings.threshold ? 'dec-ok' : 'dec-ko'}">${EC.esc(r.decision)}</td></tr>`)
                       .join('')
-                  : `<tr><td colspan="6" class="empty-row">Aucune moyenne pour « ${EC.esc(label)} ». Saisissez les notes de toutes les matières dans « Saisie des notes » (une moyenne exige toutes les notes).</td></tr>`
+                  : `<tr><td colspan="7" class="empty-row">Aucune moyenne pour « ${EC.esc(label)} ». Saisissez les notes de toutes les matières dans « Saisie des notes » (une moyenne exige toutes les notes).</td></tr>`
               }</tbody>
             </table>
           </div>

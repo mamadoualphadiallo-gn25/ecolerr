@@ -330,6 +330,14 @@
     return rows;
   }
 
+  /** Indices des élèves (dans results.list) par ordre de mérite ; sans moyenne à la fin, à égalité dans l'ordre de la liste. */
+  function meritOrder(results, periodKey) {
+    const p = results.periods[periodKey];
+    const idx = results.list.map((_, i) => i);
+    const has = (i) => p.ranks[i] !== null && p.ranks[i] !== undefined;
+    return idx.sort((a, b) => !has(a) - !has(b) || (has(a) ? p.ranks[a] - p.ranks[b] : 0) || a - b);
+  }
+
   function median(nums) {
     const a = nums.slice().sort((x, y) => x - y);
     const n = a.length;
@@ -566,6 +574,7 @@
     compute,
     resultFor,
     rankingList,
+    meritOrder,
     classStats,
     subjectAverages,
     gradeBand,

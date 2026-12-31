@@ -25,7 +25,8 @@ Détails : [docs/INSTALLATION.md](docs/INSTALLATION.md).
 4. **Saisie des notes** : compositions (maternelle/primaire) ou mois d'octobre à juin (collège/lycée).
 5. **Résultats**, **Classement** (ordre de mérite par mois, composition, semestre ou fin d'année), **Fiche élève** : automatiques ; impression, PDF et Excel.
 6. **Bulletins de notes** : par période, pour **un élève** ou **toute la classe** (un bulletin par page A4), avec en-tête, logo, **cachet et signature**.
-7. **Données** : importer un classeur Excel comme nouvelle classe ; exporter une classe ; **exporter toute l'école** (Excel ou JSON).
+7. **Recherche** : retrouvez un élève de toute l'école par son **matricule** ou son nom (`Ctrl+K`) ; chaque bulletin porte le matricule de l'élève.
+8. **Données** : importer un classeur Excel comme nouvelle classe ; exporter une classe ; **exporter toute l'école** (Excel ou JSON).
 
 Aide intégrée : menu **Aide** (`F1`).
 

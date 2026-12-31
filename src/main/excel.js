@@ -451,13 +451,21 @@ async function exportWorkbook(cs, file, rankingPeriod) {
     const c0 = 6 + keys.length;
     [13, 7, 14, 26].forEach((w, i) => (ws.getColumn(c0 + i).width = w));
     const pr = results.periods[per.key];
-    students.forEach((s, i) => {
+    // Résultats en ordre de mérite (rang 1 en premier) ; le N° reste le numéro d'inscription.
+    const merit = students
+      .map((s, i) => ({ s, i, ri: results.position.get(s.id) }))
+      .sort((a, b) => {
+        const ra = a.ri !== undefined && Engine.isNum(pr.avgs[a.ri]) ? pr.ranks[a.ri] : Infinity;
+        const rb = b.ri !== undefined && Engine.isNum(pr.avgs[b.ri]) ? pr.ranks[b.ri] : Infinity;
+        return ra === rb ? a.i - b.i : ra < rb ? -1 : 1;
+      });
+    merit.forEach(({ s, i }, rowIdx) => {
       const ri = results.position.get(s.id);
       const vals = identity(s, i);
       keys.forEach((k) => vals.push(ri !== undefined && Engine.isNum(results.periods[k].avgs[ri]) ? results.periods[k].avgs[ri] : null));
       const has = ri !== undefined && Engine.isNum(pr.avgs[ri]);
       vals.push(has ? pr.avgs[ri] : null, has ? pr.ranks[ri] : null, has ? pr.mentions[ri] : null, has ? pr.decisions[ri] : null);
-      const row = ws.getRow(6 + i);
+      const row = ws.getRow(6 + rowIdx);
       row.values = vals;
       for (let c = 6; c <= c0; c++) row.getCell(c).numFmt = '0.00';
       if (has) tint(row.getCell(c0), pr.avgs[ri], settings);
@@ -471,15 +479,16 @@ async function exportWorkbook(cs, file, rankingPeriod) {
   addTitle(wc, `CLASSEMENT PAR ORDRE DE MÉRITE — ${periodLabel.toUpperCase()}`, sub);
   wc.getCell('A4').value = 'Période :';
   wc.getCell('B4').value = periodLabel;
-  wc.getRow(6).values = ['Rang', 'Nom et prénom', 'Moyenne /20', 'Mention', 'Décision', '', 'STATISTIQUES DE LA CLASSE'];
+  wc.getRow(6).values = ['Rang', 'Matricule', 'Nom et prénom', 'Moyenne /20', 'Mention', 'Décision', '', 'STATISTIQUES DE LA CLASSE'];
   styleHeader(wc.getRow(6));
-  [7, 34, 13, 16, 28, 3, 34, 14].forEach((w, i) => (wc.getColumn(i + 1).width = w));
+  [7, 14, 34, 13, 16, 28, 3, 34, 14].forEach((w, i) => (wc.getColumn(i + 1).width = w));
   const ranking = Engine.rankingList(results, pk);
   ranking.forEach((rk, i) => {
     const row = wc.getRow(7 + i);
-    row.values = [rk.rank, rk.name, rk.avg, rk.mention, rk.decision];
-    row.getCell(3).numFmt = '0.00';
-    tint(row.getCell(3), rk.avg, settings);
+    const stu = students.find((x) => x.id === rk.id);
+    row.values = [rk.rank, stu ? stu.matricule : '', rk.name, rk.avg, rk.mention, rk.decision];
+    row.getCell(4).numFmt = '0.00';
+    tint(row.getCell(4), rk.avg, settings);
   });
   const st = Engine.classStats(cs, results, pk);
   const statRows = [
@@ -511,10 +520,10 @@ async function exportWorkbook(cs, file, rankingPeriod) {
   statRows.forEach((vals, i) => {
     const rr = 7 + i;
     if (vals.length === 0) return;
-    wc.getCell(rr, 7).value = vals[0];
-    if (vals.length === 1) wc.getCell(rr, 7).font = { bold: true, color: { argb: COLORS.title } };
+    wc.getCell(rr, 8).value = vals[0];
+    if (vals.length === 1) wc.getCell(rr, 8).font = { bold: true, color: { argb: COLORS.title } };
     else {
-      const c = wc.getCell(rr, 8);
+      const c = wc.getCell(rr, 9);
       c.value = vals[1];
       if (/Taux/.test(vals[0])) c.numFmt = '0.0%';
       else if (typeof vals[1] === 'number' && !Number.isInteger(vals[1])) c.numFmt = '0.00';

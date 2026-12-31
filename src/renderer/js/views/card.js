@@ -72,7 +72,7 @@
       root.innerHTML = `
         <div class="toolbar no-print">
           <button class="btn icon" data-step="-1" aria-label="Élève précédent" ${idx === 0 ? 'disabled' : ''}>${EC.icon('left')}</button>
-          <select id="stu" style="min-width:320px" aria-label="Choisir un élève">${res.list.map((e) => `<option value="${e.id}" ${e.id === s.id ? 'selected' : ''}>${EC.esc(e.name)}</option>`).join('')}</select>
+          <select id="stu" style="min-width:320px" aria-label="Choisir un élève">${res.list.map((e) => `<option value="${e.id}" ${e.id === s.id ? 'selected' : ''}>${EC.esc(e.student.matricule ? e.student.matricule + ' — ' : '')}${EC.esc(e.name)}</option>`).join('')}</select>
           <button class="btn icon" data-step="1" aria-label="Élève suivant" ${idx === res.list.length - 1 ? 'disabled' : ''}>${EC.icon('right')}</button>
           <span class="hint">${idx + 1} / ${res.list.length}</span>
         </div>

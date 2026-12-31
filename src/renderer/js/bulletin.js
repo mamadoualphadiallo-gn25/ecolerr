@@ -61,7 +61,7 @@
       <div class="bl-id">
         <div class="bl-photo">${AVATAR}</div>
         <dl class="bl-idl">
-          <dt>Matricule :</dt><dd>${esc(stu.matricule)}</dd>
+          <dt>Matricule :</dt><dd class="bl-mat"><b>${esc(stu.matricule)}</b></dd>
           <dt>Nom :</dt><dd>${esc(stu.nom)}</dd>
           <dt>Prénom :</dt><dd>${esc(stu.prenom)}</dd>
           <dt>Né(e) le :</dt><dd>${esc(naissance)}</dd>

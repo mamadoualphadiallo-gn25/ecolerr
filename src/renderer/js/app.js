@@ -204,6 +204,7 @@
     EC.renderStatus();
     EC.renderClassSwitch();
     document.getElementById('classSel').addEventListener('change', (e) => EC.setClass(e.target.value));
+    EC.initSearch();
     document.getElementById('themeBtn').addEventListener('click', () => {
       const dark = document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
       EC.setTheme(dark ? 'light' : 'dark');

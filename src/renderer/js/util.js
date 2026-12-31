@@ -4,6 +4,7 @@
   const EC = (window.EC = window.EC || { views: {} });
   EC.Engine = window.EcolerrEngine;
   EC.Schema = window.EcolerrSchema;
+  EC.Search = window.EcolerrSearch;
 
   // Erreurs JavaScript non gérées : journalisées pour l'auto-test, jamais fatales pour l'utilisateur.
   window.__ecolerrErrors = [];

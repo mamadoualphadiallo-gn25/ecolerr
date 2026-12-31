@@ -384,6 +384,12 @@
       refToId.set(String(s.ref), id);
       next.students.push({ id, classId: cls.id, matricule: s.matricule, nom: s.nom, prenom: s.prenom, sexe: s.sexe, naissance: s.naissance, lieu: s.lieu, parent: s.parent, tel: s.tel, obs: s.obs });
     });
+    // Matricules : ceux qui manquent sont générés ; ceux déjà utilisés ailleurs dans l'école sont signalés.
+    const before = new Set(state.students.map((x) => String(x.matricule || '').trim().toLowerCase()).filter(Boolean));
+    const dup = [...new Set(next.students.filter((x) => x.classId === cls.id).map((x) => String(x.matricule || '').trim()).filter((m) => m && before.has(m.toLowerCase())))];
+    const generated = assignMissingMatricules(next, cls.id);
+    if (generated) warnings.push(`${generated} élève(s) sans matricule : des matricules ont été générés automatiquement.`);
+    if (dup.length) warnings.push(`Matricule(s) déjà utilisé(s) dans une autre classe : ${dup.slice(0, 5).join(', ')}${dup.length > 5 ? '…' : ''}. Corrigez-les dans « Élèves » pour que la recherche par matricule reste fiable.`);
     const allowed = new Set(Engine.periodModel(Engine.PROGRAM_BY_ID[programId].level).entries.map((p) => p.key));
     let dropped = 0;
     for (const ref of Object.keys(imported.grades)) {
@@ -418,10 +424,50 @@
     return { state: normalizeState(next), warnings, classId: cls.id };
   }
 
+  // ---------- matricules ----------
+  /** Préfixe des matricules générés : les 2 derniers chiffres de l'année de début (« 2026-2027 » → « 26 »). */
+  function matriculePrefix(state) {
+    const m = /(\d{4})/.exec((state && state.settings && state.settings.year) || '');
+    const y = m ? Number(m[1]) : new Date().getFullYear();
+    return String(y % 100).padStart(2, '0');
+  }
+
+  /** Matricule inutilisé dans toute l'école, de la forme « 26-0001 » (numéro suivant le plus grand déjà utilisé). */
+  function nextMatricule(state) {
+    const prefix = matriculePrefix(state);
+    const used = new Set();
+    let max = 0;
+    const re = new RegExp('^' + prefix + '-(\\d+)$');
+    for (const st of state.students) {
+      const m = String(st.matricule || '').trim();
+      if (!m) continue;
+      used.add(m.toLowerCase());
+      const r = re.exec(m);
+      if (r) max = Math.max(max, Number(r[1]));
+    }
+    let n = max + 1;
+    let cand;
+    do cand = prefix + '-' + String(n++).padStart(4, '0');
+    while (used.has(cand.toLowerCase()));
+    return cand;
+  }
+
+  /** Donne un matricule aux élèves qui n'en ont pas (de la classe, ou de toute l'école). Modifie `state`. Renvoie le nombre. */
+  function assignMissingMatricules(state, classId) {
+    let n = 0;
+    for (const st of state.students) {
+      if (classId && st.classId !== classId) continue;
+      if (String(st.matricule || '').trim()) continue;
+      st.matricule = nextMatricule(state);
+      n++;
+    }
+    return n;
+  }
+
   /** Vrai dès que l'école contient quelque chose (classes, élèves ou matières). */
   function hasData(state) {
     return !!(state && ((state.students && state.students.length) || (state.classes && state.classes.length) || (state.programs && state.programs.some((p) => p.subjects && p.subjects.length))));
   }
 
-  return { SCHEMA_VERSION, MONTH_KEYS, hasData, uid, defaultSettings, defaultBulletin, defaultPrograms, defaultState, normalizeConfig, normalizeState, addImportedClass };
+  return { SCHEMA_VERSION, MONTH_KEYS, hasData, uid, defaultSettings, defaultBulletin, defaultPrograms, defaultState, normalizeConfig, normalizeState, addImportedClass, nextMatricule, assignMissingMatricules };
 });

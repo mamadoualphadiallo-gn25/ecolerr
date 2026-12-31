@@ -531,3 +531,13 @@ test('import d\'un classeur : nouvelle classe ajoutée sans toucher aux autres',
   assert.equal(r2.state.programs.find((p) => p.id === 'college').subjects.length, 2);
   assert.throws(() => S.addImportedClass(st, imported, { programId: 'cm2', className: 'x' }), /Cycle/);
 });
+
+test('meritOrder : rang 1 d\'abord, ex æquo dans l\'ordre de la liste, sans moyenne à la fin', () => {
+  const st = S.defaultState();
+  st.classes = [{ id: 'c1', name: 'CE1', programId: 'primaire', teacher: '' }];
+  st.students = ['A', 'B', 'C', 'D', 'E'].map((n, i) => ({ id: 'e' + i, classId: 'c1', matricule: 'M' + i, nom: n, prenom: n }));
+  st.programs.find((p) => p.id === 'primaire').subjects = [{ id: 'm1', name: 'Maths', coef: 1 }];
+  st.grades = { e0: { dec: { m1: 10 } }, e1: { dec: { m1: 15 } }, e2: { dec: { m1: 10 } }, e4: { dec: { m1: 18 } } }; // D sans note
+  const res = E.compute(E.classState(S.normalizeState(st), 'c1'));
+  assert.deepEqual(E.meritOrder(res, 'dec'), [4, 1, 0, 2, 3]);
+});
